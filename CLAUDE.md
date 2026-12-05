@@ -118,4 +118,5 @@ FOUNDATION      src/config.py, src/exceptions.py, src/schemas/
 - DB schema: `src/models/paper.py` (ORM) + `src/schemas/arxiv/paper.py` (Pydantic) — keep in sync.
 - Prompts: `src/services/openai_/prompts/rag_system.txt` (plain RAG), `src/services/agents/prompts.py` (agent).
 - Agent nodes: `src/services/agents/nodes/`; graph wiring in `agentic_rag.py`. Redraw `assets/agent_graph.png` after changing edges (command in README).
-- CI: `.github/workflows/ingest.yml` (daily ingestion). Eval CI workflow not written yet.
+- CI: `.github/workflows/ingest.yml` (daily ingestion), `.github/workflows/eval_gate.yml` (on PRs touching `src/config.py` or `src/services/openai_/prompts/**`: eval → pytest gate → promote/reject; `concurrency: eval-gate` serializes it because it rewrites shared stage tags; chunking changes aren't covered — CI doesn't rebuild Pinecone).
+- Agent decision evals: `evals/agent_evals/decision_cases.json` (60 labelled cases: `guardrail` in/out, `tool`, `difficulty` easy/hard) + `evaluate_decisions()` in `evals/eval_utils.py` (guardrail accuracy, overall and hard-subset). `evals/evaluate_agent.py` is still an empty placeholder; tool-routing accuracy and MLflow logging for these aren't written yet.
