@@ -1,0 +1,56 @@
+name: Agent eval gate
+
+on:
+    pull_request:
+        paths:
+            - src/services/agents/**
+            - src/config.py
+            - evals/agent_evals/**
+            - evals/evaluate_agent.py
+    workflow_dispatch:
+
+concurrency:
+    group: agent-eval-gate
+    cancel-in-progress: false
+
+jobs:
+    agent-eval-gate:
+        runs-on: ubuntu-latest
+        # Higher than the RAG gate (60): every golden runs the whole graph, not one
+        # retrieve + generate, and the decision metrics add 96 more LLM calls.
+        timeout-minutes: 90
+        env:
+            DAGSHUB_USER_TOKEN: ${{ secrets.DAGSHUB_USER_TOKEN }}
+            PYTHONUNBUFFERED: "1"
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: astral-sh/setup-uv@v10.3.2
+              with:
+                enable-cache: true
+
+            - name: Install dependencies (incl. dev, for pytest)
+              run: uv sync --frozen
+
+            - name: Run agent experiment (new challenger on DagsHub)
+              run: uv run python -m evals.evaluate_agent
+              env:
+                OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+                PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
+                LANGCHAIN_TRACING_V2: "false"
+                DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
+
+            - name: Agent regression and promotion tests
+              id: gate
+              continue-on-error: true
+              run: uv run pytest tests/test_agent_regression.py tests/test_agent_promotion.py -v
+
+            - name: Promote agent challenger
+              if: steps.gate.outcome == 'success'
+              run: uv run python -m scripts.promote promote agent
+
+            - name: Reject agent challenger
+              if: steps.gate.outcome == 'failure'
+              run: |
+                uv run python -m scripts.promote reject agent
+                exit 1

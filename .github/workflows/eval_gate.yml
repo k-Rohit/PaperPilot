@@ -41,10 +41,12 @@ jobs:
                 LANGCHAIN_TRACING_V2: "false"
                 DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
 
+            # Named explicitly: tests/ also holds the agent gate, which queries a
+            # different experiment at import time and would fail here.
             - name: Regression and promotion tests
               id: gate
               continue-on-error: true
-              run: uv run pytest tests/ -v
+              run: uv run pytest tests/test_regression.py tests/test_promotion.py -v
 
             - name: Promote challenger
               if: steps.gate.outcome == 'success'

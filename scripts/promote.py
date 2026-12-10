@@ -1,8 +1,9 @@
 """Act on the regression/promotion gate's verdict by moving the `stage` tags in MLflow.
 
 Run from the repo root:
-    uv run python -m scripts.promote promote
+    uv run python -m scripts.promote promote          # rag pipeline (default)
     uv run python -m scripts.promote reject
+    uv run python -m scripts.promote promote agent    # agent pipeline
 """
 
 import sys
@@ -15,12 +16,12 @@ from evals.mlflow_utils import experiment_name, get_run_by_stage
 DECISIONS = {"promote", "reject"}
 
 
-def main(decision: str) -> None:
+def main(decision: str, pipeline: str = "rag") -> None:
     if decision not in DECISIONS:
         raise ValueError(f"Unknown decision {decision!r}, use 'promote' or 'reject'")
 
     dagshub.init(repo_owner="k-Rohit", repo_name="PaperPilot", mlflow=True)
-    name = experiment_name("rag")
+    name = experiment_name(pipeline)  # raises on an unknown pipeline
     experiment = mlflow.get_experiment_by_name(name)
     if experiment is None:
         raise ValueError(f"No MLflow experiment named {name!r}")
@@ -40,6 +41,6 @@ def main(decision: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("Usage: python -m scripts.promote {promote|reject}")
-    main(sys.argv[1])
+    if len(sys.argv) not in (2, 3):
+        raise SystemExit("Usage: python -m scripts.promote {promote|reject} [rag|agent]")
+    main(*sys.argv[1:])
