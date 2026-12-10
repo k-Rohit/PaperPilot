@@ -10,7 +10,7 @@ import sys
 import dagshub
 import mlflow
 
-from evals.mlflow_utils import EXPERIMENT_NAME, get_run_by_stage
+from evals.mlflow_utils import experiment_name, get_run_by_stage
 
 DECISIONS = {"promote", "reject"}
 
@@ -20,9 +20,10 @@ def main(decision: str) -> None:
         raise ValueError(f"Unknown decision {decision!r}, use 'promote' or 'reject'")
 
     dagshub.init(repo_owner="k-Rohit", repo_name="PaperPilot", mlflow=True)
-    experiment = mlflow.get_experiment_by_name(EXPERIMENT_NAME)
+    name = experiment_name("rag")
+    experiment = mlflow.get_experiment_by_name(name)
     if experiment is None:
-        raise ValueError(f"No MLflow experiment named {EXPERIMENT_NAME!r}")
+        raise ValueError(f"No MLflow experiment named {name!r}")
 
     client = mlflow.MlflowClient()
     challenger = get_run_by_stage(experiment.experiment_id, "challenger")

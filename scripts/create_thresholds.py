@@ -15,7 +15,8 @@ from statistics import stdev
 import dagshub
 import mlflow
 
-EXPERIMENT_NAME = "paperpilot-rag"
+from evals.mlflow_utils import experiment_name
+
 NOISE_RUN_TYPES = ["baseline", "noise"]  # runs with the same config; only chance differs between them
 UNGATED_METRICS = {"pass_rate"}
 THRESHOLDS_PATH = Path(__file__).parent.parent / "evals" / "thresholds.json"
@@ -45,9 +46,10 @@ def compute_noise_thresholds(runs: list) -> dict[str, float]:
 def main() -> None:
     dagshub.init(repo_owner="k-Rohit", repo_name="PaperPilot", mlflow=True)
 
-    experiment = mlflow.get_experiment_by_name(EXPERIMENT_NAME)
+    name = experiment_name("rag")
+    experiment = mlflow.get_experiment_by_name(name)
     if experiment is None:
-        raise ValueError(f"No MLflow experiment named {EXPERIMENT_NAME!r}")
+        raise ValueError(f"No MLflow experiment named {name!r}")
 
     runs = fetch_noise_runs(experiment.experiment_id)
     thresholds = {

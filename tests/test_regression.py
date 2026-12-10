@@ -5,14 +5,14 @@ import dagshub
 import mlflow
 import pytest
 
-from evals.mlflow_utils import EXPERIMENT_NAME, get_run_by_stage
+from evals.mlflow_utils import experiment_name, get_run_by_stage
 
 THRESHOLDS_PATH = Path(__file__).parent.parent / "evals" / "thresholds.json"
 NOISE_MULTIPLIER = 2
 
 
 dagshub.init(repo_owner="k-Rohit", repo_name="PaperPilot", mlflow=True)
-experiment_id = mlflow.get_experiment_by_name(EXPERIMENT_NAME).experiment_id
+experiment_id = mlflow.get_experiment_by_name(experiment_name("rag")).experiment_id
 champion = get_run_by_stage(experiment_id, "champion").data.metrics
 challenger = get_run_by_stage(experiment_id, "challenger").data.metrics
 noise = json.loads(THRESHOLDS_PATH.read_text())["noise_thresholds"]

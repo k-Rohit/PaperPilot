@@ -5,7 +5,14 @@ Invariants: exactly one champion, at most one challenger.
 
 import mlflow
 
-EXPERIMENT_NAME = "paperpilot-rag"
+EXPERIMENT_NAMES = {"rag": "paperpilot-rag", "agent": "paperpilot-agent"}
+
+
+def experiment_name(pipeline: str = "rag") -> str:
+    """Experiment name for a pipeline"""
+    if pipeline not in EXPERIMENT_NAMES:
+        raise ValueError(f"Unknown pipeline {pipeline!r} — use one of {sorted(EXPERIMENT_NAMES)}")
+    return EXPERIMENT_NAMES[pipeline]
 
 
 def find_runs_by_stage(experiment_id: str, stage: str) -> list:

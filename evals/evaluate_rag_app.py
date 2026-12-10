@@ -20,7 +20,7 @@ from evals.eval_utils import (
     latest_report,
     metrics_from_result,
 )
-from evals.mlflow_utils import EXPERIMENT_NAME, demote_stale_challengers
+from evals.mlflow_utils import demote_stale_challengers, experiment_name
 from src.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ def track_experiment(run_type: str) -> None:
 
     dagshub.init(repo_owner="k-Rohit", repo_name="PaperPilot", mlflow=True)
 
-    experiment = mlflow.set_experiment(EXPERIMENT_NAME)
+    experiment = mlflow.set_experiment(experiment_name("rag"))
 
     if run_type == "experiment":
         demoted = demote_stale_challengers(experiment.experiment_id)
