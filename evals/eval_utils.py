@@ -10,11 +10,6 @@ from src.db.factory import make_database
 from src.repositories.paper import PaperRepository
 from pathlib import Path
 from src.services.pinecone_.factory import make_pinecone_client
-from src.services.agents.nodes.guardrail_node import score_user_query
-from langchain_core.messages import HumanMessage
-from langgraph.runtime import Runtime
-from src.services.agents.context import Context
-from src.services.agents.config import GraphConfig
 
 DATA_DIR = Path(__file__).parent / "data"
 GOLDENS_DIR = DATA_DIR / "goldens"
@@ -22,7 +17,6 @@ EVALUATION_DIR = DATA_DIR / "evaluation"
 REPORTS_DIR = Path(__file__).parent / "reports"
 ROOT_DIR = Path(__file__).parent.parent
 HISTORICAL_RUNS_JSON_FILE_PATH = ROOT_DIR / "historical_runs.json"
-DECISION_CASES_PATH = ROOT_DIR / "evals" / "agent_evals" / "decision_cases.json"
 
 
 def load_documents(num_papers: int = 10, seed: int = 42) -> dict[str, str]:
@@ -110,31 +104,6 @@ def collect_params(pipeline: str = "direct") -> dict:
         "goldens_file": goldens_file.stem,
         "num_goldens": len(json.loads(goldens_file.read_text())),
         "eval_dataset_file": latest_eval_dataset_file(s.deepeval.retriever).stem,
-    }
-
-
-async def evaluate_decisions():
-    with open(DECISION_CASES_PATH) as f:
-        cases = json.load(f)
-    graph_config = GraphConfig()
-    threshold = graph_config.guardrail_threshold
-    runtime = Runtime(context=Context.model_construct(graph_config=graph_config))
-
-    correct = 0
-    correct_on_hard_cases = 0
-    n_hard = sum(c["difficulty"] == "hard" for c in cases)
-    for case in cases:
-        state = {"messages": [HumanMessage(content=case["input"])]}
-        result = await score_user_query(state, runtime)
-        predicted = "in" if result["guardrail_result"].score >= threshold else "out"
-        correct += predicted == case["guardrail"]
-
-        if case["difficulty"] == "hard":
-            correct_on_hard_cases += predicted == case["guardrail"]
-
-    return {
-        "guardrail_accuracy": correct / len(cases),
-        "guardrail_accuracy_hard": correct_on_hard_cases / n_hard,
     }
 
 
