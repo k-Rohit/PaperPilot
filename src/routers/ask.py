@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 
-from src.dependencies import CacheDep, EmbeddingsDep, LLMDep, PineconeDep
+from src.dependencies import EmbeddingsDep, LLMDep, PineconeDep
 from src.schemas.api.ask import AskRequest, AskResponse
 
 logger = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ router = APIRouter(tags=["ask"])
 
 def _trace_inputs(inputs: dict) -> dict:
     """Record only the request payload in LangSmith — the injected DI clients
-    (pinecone, embedder, llm, cache) aren't serializable and pollute the trace."""
+    (pinecone, embedder, llm) aren't serializable and pollute the trace."""
     req = inputs.get("request")
     if req is not None and hasattr(req, "model_dump"):
         return req.model_dump(exclude_none=True)
@@ -30,27 +30,20 @@ async def ask(
     pinecone: PineconeDep,
     embedder: EmbeddingsDep,
     llm: LLMDep,
-    cache: CacheDep,
 ) -> AskResponse:
     """Answer a question grounded in retrieved arXiv paper chunks.
 
-    0. Check exact-match cache; return cached answer if present.
     1. Embed the user query.
     2. Retrieve top-K relevant chunks from Pinecone.
     3. Build a prompt with chunks as context, call the LLM.
-    4. Store the response in cache and return.
+    4. Return the answer with its source URLs.
     """
     run_tree = get_current_run_tree()
     if run_tree and request.thread_id:
         # session_id metadata is what LangSmith's Threads view groups runs by
         run_tree.add_metadata({"session_id": request.thread_id})
 
-    # 0. Cache lookup (exact match on request params)
-    if cache is not None:
-        cached = await cache.find_cached_response(request)
-        if cached is not None:
-            return cached
-
+    # 1. Embed the query
     try:
         query_embedding = await embedder.embed_text(request.query)
     except Exception as e:
@@ -82,16 +75,10 @@ async def ask(
     # 5. Build the response — extract unique source URLs from hits
     sources = list({hit.get("pdf_url", "") for hit in hits if hit.get("pdf_url")})
 
-    response = AskResponse(
+    return AskResponse(
         query=request.query,
         answer=rag_result.get("answer", ""),
         sources=sources,
         chunks_used=len(hits),
         search_mode="hybrid",
     )
-
-    # 6. Store in cache for next time (fire-and-forget; cache failures don't break the response)
-    if cache is not None:
-        await cache.store_response(request, response)
-
-    return response

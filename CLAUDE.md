@@ -38,9 +38,8 @@ Python tooling is **`uv`**, Python `>=3.12,<3.13`.
 
 ```
 uv sync                                   # install deps
-make dev                                  # start Redis only (Postgres = Supabase, Pinecone = hosted)
 make api                                  # uvicorn with reload → http://localhost:8000 (chat UI at /, docs at /docs)
-make start / make stop                    # Redis + API in Docker
+make start / make stop                    # API in Docker (no local infra: Postgres = Supabase, Pinecone = hosted)
 
 uv run ruff check src evals scripts tests # lint (I, F, E, W, B, RET, SIM, UP)
 uv run ruff format src evals scripts tests
@@ -77,7 +76,7 @@ AGENT           src/services/agents/  (LangGraph: condense → guardrail → rou
        ↓
 SERVICES        metadata_fetcher.py (ingestion orchestrator), arxiv/, pdf_parser/ (Docling for ingestion,
                 pypdfium2 for live fetch), indexing/ (TextChunker + HybridIndexingService),
-                embeddings/ (OpenAI), pinecone_/ (hybrid search), openai_/ (LLM + rag_system.txt), cache/ (Redis)
+                embeddings/ (OpenAI), pinecone_/ (hybrid search), openai_/ (LLM + rag_system.txt)
        ↓
 DATA ACCESS     src/repositories/paper.py (PaperRepository), src/db/, src/models/paper.py
        ↓
@@ -89,7 +88,7 @@ FOUNDATION      src/config.py, src/exceptions.py, src/schemas/
 - **Service factories.** Each service has `factory.py` with `@lru_cache(maxsize=1) def make_<service>()`. Copy this for new services. The Docling parser is the expensive one (~1GB of models) — never bypass the cache.
 - **FastAPI DI.** Services are built once in `main.py`'s lifespan and stored on `app.state`; routes take the `*Dep` aliases from `src/dependencies.py`.
 - **Repository owns DB queries.** No `session.query(...)` or raw SQL outside `PaperRepository`. The session is injected by the caller.
-- **`config.py` is the single settings source.** `Settings` holds per-domain sub-configs as `Field(default_factory=...)`: `arxiv`, `pdf_parser`, `openai_embeddings`, `openai_client`, `redis`, `deepeval`, `retrieval`, `chunking`, `pinecone_`. Every tunable that can move eval scores lives here (top_k, alpha, chunking sizes, LLM model/temperature, judge model, threshold).
+- **`config.py` is the single settings source.** `Settings` holds per-domain sub-configs as `Field(default_factory=...)`: `arxiv`, `pdf_parser`, `openai_embeddings`, `openai_client`, `deepeval`, `retrieval`, `chunking`, `pinecone_`. Every tunable that can move eval scores lives here (top_k, alpha, chunking sizes, LLM model/temperature, judge model, threshold).
 - **Pinecone hybrid.** Dense OpenAI (1024 dims) + `pinecone-sparse-english-v0`, dotproduct index, α-weighted. Sparse vectors are L2-normalized on upsert *and* query — without it sparse scores (~1000) drown out dense (≤1).
 
 ### Eval + LLMOps pipeline

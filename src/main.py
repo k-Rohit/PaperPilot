@@ -21,7 +21,6 @@ from src.middlewares import RequestLoggingMiddleware
 from src.routers import agentic_ask, ask, ping
 from src.services.agents.factory import make_agentic_rag
 from src.services.arxiv.factory import make_arxiv_client
-from src.services.cache.factory import make_cache_client
 from src.services.embeddings.factory import make_openai_embeddings_client
 from src.services.openai_.factory import make_openai_client
 from src.services.pdf_parser.factory import make_light_pdf_parser_service
@@ -52,14 +51,6 @@ async def lifespan(app: FastAPI):
     app.state.embeddings_service = make_openai_embeddings_client()
     app.state.llm_client = make_openai_client()
 
-    # Cache (optional — degrade gracefully if Redis is down)
-    try:
-        app.state.cache = make_cache_client(app.state.settings)
-        logger.info("Cache ready")
-    except Exception as e:
-        app.state.cache = None
-        logger.warning(f"Cache disabled — Redis unavailable: {e}")
-
     # Agentic RAG (compiles the LangGraph once at startup)
     # AsyncPostgresSaver.from_conn_string is an async context manager — everything
     # that depends on it (agentic_rag + the yield) must be nested inside this block,
@@ -69,7 +60,7 @@ async def lifespan(app: FastAPI):
         app.state.agentic_rag = make_agentic_rag(checkpointer=checkpointer)
         logger.info("Agentic RAG service ready")
 
-        logger.info("All services initialized: arxiv, pdf_parser, embeddings, llm, cache, agentic_rag")
+        logger.info("All services initialized: arxiv, pdf_parser, embeddings, llm, agentic_rag")
 
         logger.info("API ready")
         yield

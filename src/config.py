@@ -177,27 +177,6 @@ class PineconeSettings(BaseConfigSettings):
     alpha: float = 0.6
 
 
-class RedisSettings(BaseConfigSettings):
-    model_config = SettingsConfigDict(
-        env_file=[".env", str(ENV_FILE_PATH)],
-        env_prefix="REDIS__",
-        extra="ignore",
-        frozen=True,
-        case_sensitive=False,
-    )
-
-    host: str = "localhost"
-    port: int = 6379
-    password: str = ""
-    db: int = 0
-    decode_responses: bool = True
-    socket_timeout: int = 30
-    socket_connect_timeout: int = 30
-
-    # Cache settings
-    ttl_hours: int = 6  # Cache TTL in hours
-
-
 class Settings(BaseConfigSettings):
     postgres_database_url: str = "postgresql+psycopg2://rag_user:rag_password@localhost:5432/rag_db"
     checkpoint_database_url: str = "postgresql://rag_user:rag_password@localhost:5432/rag_db"  # adding a new variable for checkpoint database url as langgraph requires a different format
@@ -209,7 +188,6 @@ class Settings(BaseConfigSettings):
     pdf_parser: PDFParserSettings = Field(default_factory=PDFParserSettings)
     openai_embeddings: OpenAIEmbeddingsSettings = Field(default_factory=OpenAIEmbeddingsSettings)
     openai_client: OpenAIClientSettings = Field(default_factory=OpenAIClientSettings)
-    redis: RedisSettings = Field(default_factory=RedisSettings)
     deepeval: DeepEvalSettings = Field(default_factory=DeepEvalSettings)
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)

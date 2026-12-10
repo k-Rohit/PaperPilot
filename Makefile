@@ -1,4 +1,4 @@
-.PHONY: help start stop restart status logs health setup format lint test test-cov clean dev dev-stop api
+.PHONY: help start stop restart status logs health setup format lint test test-cov clean api
 
 start:
 	docker compose up --build -d
@@ -15,14 +15,7 @@ logs:
 health:
 	curl http://localhost:8000/api/v1/health
 
-# Dev mode: only the infra the API needs locally (Redis; Postgres is Supabase and
-# Pinecone is hosted), run the API itself with `make api` in a separate terminal —
-# fast reload, no Docker rebuild per code change.
-dev:
-	docker compose up -d redis
-
-dev-stop:
-	docker compose stop redis
-
+# Dev mode: no local infra needed — Postgres is Supabase, Pinecone is hosted.
+# Run the API directly for fast reload, with no Docker rebuild per code change.
 api:
 	uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8000

@@ -14,7 +14,7 @@ Three independent paths, each with its own entry point.
 
 **Ingestion (write).** [`scripts/ingest_papers.py`](scripts/ingest_papers.py) runs on a GitHub Actions cron at 06:00 UTC on weekdays. It pulls the newest papers from the arXiv API, parses each PDF with Docling, stores the text and metadata in Postgres, splits it into section-aware chunks, and upserts dense + sparse vectors into Pinecone. Re-runs are idempotent — papers already stored are skipped.
 
-**Serving (read).** One FastAPI process serves the chat UI and three endpoints: `/api/v1/health`, `/api/v1/ask` (plain RAG) and `/api/v1/agentic_ask` (the agent). Redis caches `/ask` responses, and the API keeps working if Redis is down. LangSmith traces every LLM call.
+**Serving (read).** One FastAPI process serves the chat UI and three endpoints: `/api/v1/health`, `/api/v1/ask` (plain RAG) and `/api/v1/agentic_ask` (the agent). Services are built once at startup and injected into the routes. LangSmith traces every LLM call.
 
 **Eval gate (CI).** A pull request that changes retrieval settings, a prompt or the agent runs the eval suite, logs the result to MLflow as a *challenger*, and compares it against the current *champion*. If it regressed, the PR fails. Details under [Evaluation](#evaluation).
 
@@ -50,7 +50,6 @@ Dependencies flow one way: entry points → agent → services → repositories 
 | 🐘 | Database | Supabase Postgres — papers + agent checkpoints (SQLAlchemy 2.0) |
 | 📄 | PDF parsing | Docling for ingestion, pypdfium2 for live fetch |
 | 💬 | Memory | `AsyncPostgresSaver`, keyed by `thread_id` |
-| ⚡ | Cache | Redis 7 — exact match on the normalized query, 6h TTL |
 | 🔭 | Tracing | LangSmith |
 | ✅ | Evaluation | DeepEval (LLM-as-judge) + 60 hand-labelled agent decision cases |
 | 📊 | Tracking | MLflow on DagsHub, with a pytest regression gate |
@@ -88,13 +87,7 @@ LANGCHAIN_API_KEY=lsv2_pt_...
 LANGCHAIN_PROJECT=paperpilot
 ```
 
-**3. Start Redis** (Postgres and Pinecone are hosted, so this is the only local service)
-
-```bash
-make dev
-```
-
-**4. Fill the index with papers**
+**3. Fill the index with papers**
 
 ```bash
 uv run python -m scripts.ingest_papers
@@ -102,7 +95,9 @@ uv run python -m scripts.ingest_papers
 
 This is the same script the daily cron runs. It takes a few minutes — Docling downloads about 1GB of models on first use.
 
-**5. Run the API**
+**4. Run the API**
+
+Postgres and Pinecone are both hosted, so there's no local infrastructure to start.
 
 ```bash
 make api
@@ -113,7 +108,7 @@ Open **http://localhost:8000** for the chat UI, or `/docs` for the OpenAPI page.
 ### Try it from the terminal
 
 ```bash
-# Plain RAG — a repeat call is served from Redis
+# Plain RAG — retrieve, then answer in one shot
 curl -X POST http://localhost:8000/api/v1/ask \
   -H 'Content-Type: application/json' \
   -d '{"query": "what is multi-head attention?"}'
@@ -132,7 +127,7 @@ curl -X POST http://localhost:8000/api/v1/agentic_ask \
 Other useful commands:
 
 ```bash
-make start                                       # Redis + API in Docker
+make start                                       # run the API in Docker instead
 uv run python -m scripts.reindex_from_postgres   # rebuild Pinecone from Postgres
 ```
 

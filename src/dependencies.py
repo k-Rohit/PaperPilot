@@ -19,7 +19,6 @@ from src.config import Settings
 from src.db.interfaces.base import BaseDatabase
 from src.services.agents.agentic_rag import AgenticRag
 from src.services.arxiv.client import ArxivClient
-from src.services.cache.client import CacheClient
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
 from src.services.openai_.client import OpenAIClient
 from src.services.pdf_parser.parser import PDFParserService
@@ -83,11 +82,6 @@ def get_llm_client(request: Request) -> OpenAIClient:
     return request.app.state.llm_client
 
 
-def get_cache(request: Request) -> CacheClient | None:
-    """Get the shared cache client (may be None if Redis is unavailable)."""
-    return request.app.state.cache
-
-
 def get_agentic_rag(request: Request) -> AgenticRag:
     return request.app.state.agentic_rag
 
@@ -101,6 +95,5 @@ ArxivDep = Annotated[ArxivClient, Depends(get_arxiv_client)]
 PDFParserDep = Annotated[PDFParserService, Depends(get_pdf_parser)]
 EmbeddingsDep = Annotated[OpenAIEmbeddingsClient, Depends(get_embeddings_service)]
 LLMDep = Annotated[OpenAIClient, Depends(get_llm_client)]
-CacheDep = Annotated[CacheClient | None, Depends(get_cache)]
 AgenticRagDep = Annotated[AgenticRag, Depends(get_agentic_rag)]
 PineconeDep = Annotated[PineconeClient, Depends(get_pinecone_client)]
