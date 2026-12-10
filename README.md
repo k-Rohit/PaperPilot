@@ -2,7 +2,7 @@
 
 *Agentic research assistant for arXiv papers.*
 
-Ask questions about machine-learning research and get cited answers from real papers. A scheduled job ingests new arXiv papers every weekday, parses the PDFs, chunks them and indexes them for hybrid search. A FastAPI service answers questions two ways: plain RAG, or a LangGraph agent that guards its scope, grades its own retrieved documents, rewrites the query when they're weak, and fetches fresh papers from arXiv when the corpus can't answer. Every quality change is measured by an eval suite and gated in CI, so a config tweak only ships if the numbers prove it helped.
+Ask questions about AI and ML and get cited answers from real papers. A scheduled job ingests new arXiv papers every weekday, parses the PDFs, chunks them and indexes them for hybrid search. A FastAPI service answers questions two ways: plain RAG, or a LangGraph agent that guards its scope, grades its own retrieved documents, rewrites the query when they're weak, and fetches fresh papers from arXiv when the corpus can't answer. Every quality change is measured by an eval suite and gated in CI, so a config tweak only ships if the numbers prove it helped.
 
 Built as a hands-on learning project, following the [`jamwithai/production-agentic-rag-course`](https://github.com/jamwithai/production-agentic-rag-course) curriculum.
 
@@ -39,22 +39,45 @@ Dependencies flow one way: entry points → agent → services → repositories 
 
 ## Tech stack
 
-| | Layer | Choice |
-|---|---|---|
-| 🐍 | Language | Python 3.12, `uv` for dependencies |
-| ⚡ | API | FastAPI (lifespan services + typed dependency injection) |
-| 🤖 | Agent | LangGraph — StateGraph, ToolNode, conditional edges, 2 tools |
-| 🧠 | LLM | OpenAI `gpt-4o-mini`, with structured Pydantic outputs |
-| 🔢 | Embeddings | OpenAI `text-embedding-3-small` (1024 dims) |
-| 🌲 | Search | Pinecone serverless — dense + `pinecone-sparse-english-v0`, α-weighted hybrid |
-| 🐘 | Database | Supabase Postgres — papers + agent checkpoints (SQLAlchemy 2.0) |
-| 📄 | PDF parsing | Docling for ingestion, pypdfium2 for live fetch |
-| 💬 | Memory | `AsyncPostgresSaver`, keyed by `thread_id` |
-| 🔭 | Tracing | LangSmith |
-| ✅ | Evaluation | DeepEval (LLM-as-judge) + 60 hand-labelled agent decision cases |
-| 📊 | Tracking | MLflow on DagsHub, with a pytest regression gate |
-| ⚙️ | CI | GitHub Actions — daily ingestion, eval gates on PRs |
-| 🎨 | Chat UI | Vanilla HTML/CSS/JS, no framework, no build step |
+![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
+![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+
+![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langgraph&logoColor=white)
+![LangSmith](https://img.shields.io/badge/LangSmith-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
+![OpenAI](https://img.shields.io/badge/OpenAI-412991?style=for-the-badge)
+![Pinecone](https://img.shields.io/badge/Pinecone-000000?style=for-the-badge)
+
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+
+![MLflow](https://img.shields.io/badge/MLflow-0194E2?style=for-the-badge&logo=mlflow&logoColor=white)
+![DeepEval](https://img.shields.io/badge/DeepEval-7C3AED?style=for-the-badge)
+![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
+![Ruff](https://img.shields.io/badge/Ruff-D7FF64?style=for-the-badge&logo=ruff&logoColor=black)
+
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+
+| Layer | Choice |
+|---|---|
+| Language | Python 3.12, `uv` for dependencies |
+| API | FastAPI (lifespan services + typed dependency injection) |
+| Agent | LangGraph — StateGraph, ToolNode, conditional edges, 2 tools |
+| LLM | OpenAI `gpt-4o-mini`, with structured Pydantic outputs |
+| Embeddings | OpenAI `text-embedding-3-small` (1024 dims) |
+| Search | Pinecone serverless — dense + `pinecone-sparse-english-v0`, α-weighted hybrid |
+| Database | Supabase Postgres — papers + agent checkpoints (SQLAlchemy 2.0) |
+| PDF parsing | Docling for ingestion, pypdfium2 for live fetch |
+| Memory | `AsyncPostgresSaver`, keyed by `thread_id` |
+| Tracing | LangSmith |
+| Evaluation | DeepEval (LLM-as-judge) + 60 hand-labelled agent decision cases |
+| Tracking | MLflow on DagsHub, with a pytest regression gate |
+| CI | GitHub Actions — daily ingestion, eval gates on PRs |
+| Chat UI | Vanilla HTML/CSS/JS, no framework, no build step |
 
 ---
 
@@ -156,29 +179,42 @@ The agent matches plain RAG on answer quality while adding scope control and rou
 
 ### The regression gate
 
-Every eval run is an MLflow run on [DagsHub](https://dagshub.com/k-Rohit/PaperPilot), logging all 19 settings that can move a score, the metric means, and the graded dataset as an artifact.
+Every eval run is an MLflow run on [DagsHub](https://dagshub.com/k-Rohit/PaperPilot), logging every setting that can move a score, the metric means, and the graded dataset as an artifact. The two pipelines are tracked separately — `paperpilot-rag` and `paperpilot-agent` — and each has its own champion.
 
-Scores wobble between identical runs, because the LLM generates and an LLM judge grades. Running the same config repeatedly measured that noise per metric — about 0.002 for retrieval metrics, 0.021 for Faithfulness, which is graded on generated text. Those standard deviations become the gate's tolerance:
+Scores wobble between identical runs, because the LLM generates and an LLM judge grades. Running the same config repeatedly measured that noise per metric: about 0.002 for retrieval metrics and 0.021 for Faithfulness, which is graded on generated text. Those standard deviations become the gate's tolerance, and the rule is **no real drop, and at least one real gain**:
 
 | Test | Passes when |
 |---|---|
 | `test_regression.py` | no metric falls below `champion − 2 × noise` |
 | `test_promotion.py` | at least one metric rises above `champion + 2 × noise` |
 
-The rule is **no real drop, and at least one real gain**. A change that only moves scores within noise is rejected, and so is one that trades one metric for another. `pass_rate` swung from 0.70 to 0.825 with no code change at all, so it's logged but never gated on.
+A change that only moves scores within noise is rejected, and so is one that trades one metric for another.
 
-Two GitHub Actions workflows run this automatically. A PR touching retrieval config or a RAG prompt triggers the RAG gate; a PR touching the agent or its decision cases triggers the agent gate. Each one evaluates, gates, and then promotes or rejects — a rejected challenger fails the PR.
+**The agent is gated on the same rule, over more metrics.** [`tests/test_agent_regression.py`](tests/test_agent_regression.py) and [`tests/test_agent_promotion.py`](tests/test_agent_promotion.py) read [`evals/thresholds_agent.json`](evals/thresholds_agent.json) and gate **8** metrics instead of 5 — the five judge metrics plus guardrail accuracy, guardrail accuracy on the hard subset, and tool-routing accuracy.
+
+The decision metrics need a different tolerance. They're exact-match counts at temperature 0, so repeat runs barely move at all, and a tolerance near zero would fail the gate whenever a single labelled case flipped. Each one instead uses a floor of `1/n` — one case out of 60, 24 or 36 — so the gate absorbs ordinary wobble but still catches a real drop.
+
+Three agent metrics are logged and deliberately **not** gated: `avg_retrieval_attempts`, `rewrite_rate` and `live_fetch_rate`. They diagnose *how* the agent reached its answer rather than whether the answer was good, so a change in them is information, not a failure. `pass_rate` is excluded for the opposite reason — it swung from 0.70 to 0.825 with no code change at all.
+
+**In CI.** Two workflows run the sequence automatically, each on its own experiment:
+
+| Workflow | Fires on a PR touching | Runs |
+|---|---|---|
+| [`eval_gate.yml`](.github/workflows/eval_gate.yml) | `src/config.py`, the RAG prompt | RAG eval → RAG gate → promote / reject |
+| [`agent_eval_gate.yml`](.github/workflows/agent_eval_gate.yml) | `src/services/agents/**`, `evals/agent_evals/**`, `src/config.py` | agent eval → agent gate → promote / reject |
+
+Each is serialized with its own `concurrency` group, because the steps rewrite shared stage tags. A rejected challenger fails the PR. Chunking changes aren't covered: CI doesn't rebuild the Pinecone index.
 
 ### Run it yourself
 
 ```bash
-uv run python -m evals.data.generate_goldens      # once; review and commit the JSON
-uv run python -m evals.evaluate_rag_app           # RAG eval   (~$0.77 in OpenAI calls)
-uv run python -m evals.evaluate_agent             # agent eval (answers + decisions)
+uv run python -m evals.data.generate_goldens    # once; review and commit the JSON
+uv run python -m evals.evaluate_rag_app         # RAG eval   (~$0.77 in OpenAI calls)
+uv run python -m evals.evaluate_agent           # agent eval (answers + decisions)
 
-# The gate: promote if both tests pass, otherwise reject
+# The gate — swap in the agent test files to gate the agent instead
 if uv run pytest tests/test_regression.py tests/test_promotion.py; then
-    uv run python -m scripts.promote promote
+    uv run python -m scripts.promote promote        # add `agent` for the agent pipeline
 else
     uv run python -m scripts.promote reject
 fi
