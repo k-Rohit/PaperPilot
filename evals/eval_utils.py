@@ -75,10 +75,15 @@ def metrics_from_result(result) -> dict[str, float]:
     return metrics
 
 
-def collect_params(pipeline: str = "direct") -> dict:
-    """Every setting that can change the eval scores, read from the same places the code reads them."""
+def collect_params(pipeline: str = "direct", dataset_prefix: str | None = None) -> dict:
+    """Every setting that can change the eval scores, read from the same places the code reads them.
+
+    dataset_prefix names which evaluation dataset this run graded ("pinecone" for
+    the direct pipeline, "agent" for the agent one); defaults to the configured retriever.
+    """
     s = get_settings()
     goldens_file = latest_goldens_file()
+    dataset_prefix = dataset_prefix or s.deepeval.retriever
     return {
         # retrieval
         "top_k": s.retrieval.top_k,
@@ -103,7 +108,7 @@ def collect_params(pipeline: str = "direct") -> dict:
         "pipeline": pipeline,
         "goldens_file": goldens_file.stem,
         "num_goldens": len(json.loads(goldens_file.read_text())),
-        "eval_dataset_file": latest_eval_dataset_file(s.deepeval.retriever).stem,
+        "eval_dataset_file": latest_eval_dataset_file(dataset_prefix).stem,
     }
 
 

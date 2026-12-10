@@ -42,7 +42,7 @@ def generate_goldens() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         paths = []
         for arxiv_id, text in docs.items():
-            path = Path(tmp) / f"{arxiv_id}.txt"  # e.g. /tmp/abc123/2607.28587v1.txt
+            path = Path(tmp) / f"{arxiv_id}.txt"
             path.write_text(text)  # ← text from Postgres goes into the file here
             paths.append(str(path))
 
@@ -51,7 +51,6 @@ def generate_goldens() -> None:
             context_construction_config=context_config,
             max_goldens_per_context=2,
         )
-    # Temp folder is deleted here; the goldens are already in memory.
 
     print(f"Generated {len(goldens)} goldens")
     synthesizer.save_as(file_type="json", directory=GOLDENS_DIR)
