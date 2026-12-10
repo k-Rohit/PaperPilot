@@ -14,6 +14,7 @@ from langgraph.runtime import Runtime
 from src.services.agents.config import GraphConfig
 from src.services.agents.context import Context
 from src.services.agents.nodes.guardrail_node import score_user_query
+from src.services.agents.nodes.router_node import select_tool
 
 DECISION_CASES_PATH = Path(__file__).parent / "decision_cases.json"
 
@@ -22,6 +23,23 @@ def load_decision_cases() -> list[dict]:
     """The 60 labelled cases: input + expected guardrail / tool / difficulty."""
     with open(DECISION_CASES_PATH) as f:
         return json.load(f)
+
+
+async def evaluate_tool_routing() -> dict[str, float]:
+    """Routing accuracy over the in-scope cases (the ones with a `tool` label)."""
+    cases = load_decision_cases()
+    runtime = Runtime(context=Context.model_construct(graph_config=GraphConfig()))
+
+    correct_tool_cases = 0
+    total_tool_cases = sum(1 for case in cases if case["tool"] is not None)
+    for case in cases:
+        if case["tool"]:
+            state = {"messages": [HumanMessage(content=case["input"])]}
+            result = await select_tool(state, runtime)
+            if result["tool_selection"] == case["tool"]:
+                correct_tool_cases += 1
+
+    return {"tool_routing_accuracy": correct_tool_cases / total_tool_cases}
 
 
 async def evaluate_decisions() -> dict[str, float]:
@@ -51,3 +69,9 @@ async def evaluate_decisions() -> dict[str, float]:
         "guardrail_accuracy": correct / len(cases),
         "guardrail_accuracy_hard": correct_on_hard_cases / n_hard,
     }
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    print(asyncio.run(evaluate_tool_routing()))
