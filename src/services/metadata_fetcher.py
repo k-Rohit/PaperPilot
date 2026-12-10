@@ -39,7 +39,6 @@ class MetadataFetcher:
         :param max_concurrent_parsing: Maximum concurrent PDF parsing operations
         :param settings: Application settings instance
         """
-        from src.config import get_settings
 
         self.arxiv_client = arxiv_client
         self.pdf_parser = pdf_parser
