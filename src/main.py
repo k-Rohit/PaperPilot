@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -18,7 +19,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from src.config import get_settings
 from src.db.factory import make_database
 from src.middlewares import RequestLoggingMiddleware
-from src.routers import agentic_ask, ask, ping
+from src.routers import agentic_ask, ask, papers, ping
 from src.services.agents.factory import make_agentic_rag
 from src.services.arxiv.factory import make_arxiv_client
 from src.services.embeddings.factory import make_openai_embeddings_client
@@ -79,14 +80,23 @@ app = FastAPI(
 
 # Middleware
 app.add_middleware(RequestLoggingMiddleware)
+# The Next.js UI (web/) runs on its own port, so the browser needs CORS to reach the API.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
 
 # Routers
 app.include_router(ping.router, prefix="/api/v1")
 app.include_router(ask.router, prefix="/api/v1")
 app.include_router(agentic_ask.router, prefix="/api/v1")
+app.include_router(papers.router, prefix="/api/v1")
 
 
-# Chat UI. index.html is served at the root; its stylesheet and script are served
+# Legacy chat UI (plain HTML/CSS/JS). The main UI is now the Next.js app in web/.
+# index.html is served at the root; its stylesheet and script are served
 # from /static. Without this mount, only a single self-contained HTML file could be
 # served — any second asset would 404.
 _STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")

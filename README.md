@@ -14,7 +14,9 @@ Three independent paths, each with its own entry point.
 
 **Ingestion (write).** [`scripts/ingest_papers.py`](scripts/ingest_papers.py) runs on a GitHub Actions cron at 06:00 UTC on weekdays. It pulls the newest papers from the arXiv API, parses each PDF with Docling, stores the text and metadata in Postgres, splits it into section-aware chunks, and upserts dense + sparse vectors into Pinecone. Re-runs are idempotent — papers already stored are skipped.
 
-**Serving (read).** One FastAPI process serves the chat UI and three endpoints: `/api/v1/health`, `/api/v1/ask` (plain RAG) and `/api/v1/agentic_ask` (the agent). Services are built once at startup and injected into the routes. LangSmith traces every LLM call.
+**Serving (read).** One FastAPI process serves the API: `/api/v1/health`, `/api/v1/ask` (plain RAG), `/api/v1/agentic_ask` (the agent), `/api/v1/agentic_ask/stream` (the agent, streaming each step as Server-Sent Events) and `/api/v1/papers` (the ingested library). Services are built once at startup and injected into the routes. LangSmith traces every LLM call.
+
+**Web app.** A Next.js app in [`web/`](web/) is the main UI: a landing page, a library of every ingested paper with search and category filters, a page per paper with its section outline, and a research chat that shows the agent's steps live (scope check, searches, grading, rewrites) while the answer streams in. It only talks to the HTTP API, so the vector store behind it can change without touching the UI. The original plain HTML chat is still served at `http://localhost:8000/`.
 
 **Eval gate (CI).** A pull request that changes retrieval settings, a prompt or the agent runs the eval suite, logs the result to MLflow as a *challenger*, and compares it against the current *champion*. If it regressed, the PR fails. Details under [Evaluation](#evaluation).
 
@@ -43,6 +45,7 @@ Dependencies flow one way: entry points → agent → services → repositories 
 ![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=for-the-badge&logo=pydantic&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
 
 ![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?style=for-the-badge&logo=langgraph&logoColor=white)
 ![LangSmith](https://img.shields.io/badge/LangSmith-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white)
@@ -65,7 +68,8 @@ Dependencies flow one way: entry points → agent → services → repositories 
 | Layer | Choice |
 |---|---|
 | Language | Python 3.12, `uv` for dependencies |
-| API | FastAPI (lifespan services + typed dependency injection) |
+| API | FastAPI (lifespan services + typed dependency injection, SSE streaming) |
+| Web UI | Next.js (App Router, TypeScript), Tailwind CSS, Motion for animation |
 | Agent | LangGraph — StateGraph, ToolNode, conditional edges, 2 tools |
 | LLM | OpenAI `gpt-4o-mini`, with structured Pydantic outputs |
 | Embeddings | OpenAI `text-embedding-3-small` (1024 dims) |
@@ -126,7 +130,31 @@ Postgres and Pinecone are both hosted, so there's no local infrastructure to sta
 make api
 ```
 
-Open **http://localhost:8000** for the chat UI, or `/docs` for the OpenAPI page.
+The API is now on **http://localhost:8000** (`/docs` for the OpenAPI page).
+
+**5. Run the web app**
+
+You'll need Node.js 20.9 or newer. In a second terminal:
+
+```bash
+cd web
+cp .env.example .env.local   # points the UI at http://localhost:8000
+npm install
+npm run dev                  # or: make web (from the project root)
+```
+
+Open **http://localhost:3000**:
+
+| Page | What it shows |
+|------|---------------|
+| `/` | Landing page with live library stats and recently added papers |
+| `/papers` | Every ingested paper: search, filter by arXiv category, paginate |
+| `/papers/<arxiv_id>` | One paper: abstract, parsed section outline, PDF and arXiv links, "Ask about this paper" |
+| `/chat` | Research chat. **Agent** mode streams each step of the LangGraph agent with its results; **Quick** mode is one-shot RAG. Chats are saved in the browser and resume the agent's memory on the server |
+
+If the UI runs on another origin, add it to `cors_origins` in `src/config.py`. For a production build: `npm run build && npm start`.
+
+The original single-page HTML chat is still at http://localhost:8000.
 
 ### Try it from the terminal
 
@@ -140,6 +168,14 @@ curl -X POST http://localhost:8000/api/v1/ask \
 curl -X POST http://localhost:8000/api/v1/agentic_ask \
   -H 'Content-Type: application/json' \
   -d '{"query": "how does BERT differ from GPT?", "thread_id": "demo-1"}'
+
+# The agent again, streaming each step as Server-Sent Events (-N turns off buffering)
+curl -N -X POST http://localhost:8000/api/v1/agentic_ask/stream \
+  -H 'Content-Type: application/json' \
+  -d '{"query": "how does BERT differ from GPT?", "thread_id": "demo-2"}'
+
+# The paper library
+curl 'http://localhost:8000/api/v1/papers?q=transformer&category=cs.CL&limit=5'
 
 # A follow-up in the SAME thread, condensed against the earlier turn
 curl -X POST http://localhost:8000/api/v1/agentic_ask \

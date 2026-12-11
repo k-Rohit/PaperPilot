@@ -184,6 +184,9 @@ class Settings(BaseConfigSettings):
     postgres_pool_size: int = 5  # kept small: Supabase's free-tier pooler allows few connections
     postgres_max_overflow: int = 0
 
+    # Browser origins allowed to call the API (the Next.js frontend in web/).
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
     arxiv: ArxivSettings = Field(default_factory=ArxivSettings)
     pdf_parser: PDFParserSettings = Field(default_factory=PDFParserSettings)
     openai_embeddings: OpenAIEmbeddingsSettings = Field(default_factory=OpenAIEmbeddingsSettings)
