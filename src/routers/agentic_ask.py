@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 
-from src.dependencies import AgenticRagDep
+from src.dependencies import AgenticRagDep, CurrentUserDep
 from src.schemas.api.ask import AgenticAskResponse, AskRequest
 
 logger = logging.getLogger(__name__)
@@ -30,10 +30,7 @@ def _trace_inputs(inputs: dict) -> dict:
 
 @router.post("/agentic_ask", response_model=AgenticAskResponse)
 @traceable(name="agentic_ask_request", run_type="chain", process_inputs=_trace_inputs)
-async def agentic_ask(
-    request: AskRequest,
-    agent: AgenticRagDep,
-) -> AgenticAskResponse:
+async def agentic_ask(request: AskRequest, agent: AgenticRagDep, user: CurrentUserDep) -> AgenticAskResponse:
     """Answer a question via the agentic RAG loop.
 
     Unlike `/ask` (one-shot retrieve → LLM), this endpoint:
@@ -43,7 +40,7 @@ async def agentic_ask(
       4. Optionally rewrites the query and retries (up to N attempts)
       5. Generates the final answer from relevant chunks
     """
-    logger.info(f"agentic_ask | query={request.query[:80]!r}")
+    logger.info(f"agentic_ask | user={user.email} |query={request.query[:80]!r}")
 
     run_tree = get_current_run_tree()
     if run_tree and request.thread_id:
@@ -67,6 +64,7 @@ async def agentic_ask(
         sources=sources_urls,  # flat URLs (schema compat)
         sources_detailed=sources_detailed,  # rich objects (new)
         reasoning_steps=result.get("reasoning_steps", []),
-        chunks_used=result.get("retrieval_attempts", 0),
+        chunks_used=len(sources_detailed),
+        retrieval_attempts=result.get("retrieval_attempts", 0),
         search_mode="agentic",
     )

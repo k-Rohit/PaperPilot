@@ -296,7 +296,8 @@ function citeCards(data) {
 function metaRow(data, ms, reqMode) {
   let h = `<div class="meta">`;
   h += `<span class="tag">${esc(data.search_mode || reqMode)}</span>`;
-  h += `<span class="tag">${reqMode === "agentic_ask" ? "attempts" : "chunks"}: ${data.chunks_used ?? "?"}</span>`;
+  h += `<span class="tag">chunks: ${data.chunks_used ?? "?"}</span>`;
+  if (data.retrieval_attempts > 1) h += `<span class="tag">attempts: ${data.retrieval_attempts}</span>`;
   if (ms) h += `<span class="tag">${(ms / 1000).toFixed(1)}s</span>`;
   return h + `</div>`;
 }
@@ -361,6 +362,7 @@ async function ask(text) {
         metaRow(data, ms, reqMode);
       appendTurn(text, answer, {
         search_mode: data.search_mode, chunks_used: data.chunks_used,
+        retrieval_attempts: data.retrieval_attempts,
         ms,
         sources: data.sources || [], sources_detailed: data.sources_detailed || [],
         reasoning_steps: steps,

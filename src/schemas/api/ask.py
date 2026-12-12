@@ -77,3 +77,7 @@ class AgenticAskResponse(AskResponse):
         default_factory=list,
         description="Ordered list of what the agent did (guardrail, retrieve, grade, generate).",
     )
+    retrieval_attempts: int = Field(
+        0,
+        description="Number of retrieval rounds the agent ran (1, or more when it rewrote the query and retried).",
+    )
