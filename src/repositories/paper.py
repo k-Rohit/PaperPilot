@@ -1,6 +1,7 @@
+from collections import Counter
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from src.models.paper import Paper
@@ -47,6 +48,44 @@ class PaperRepository:
     def get_count(self) -> int:
         stmt = select(func.count(Paper.id))
         return self.session.scalar(stmt) or 0
+
+    def search(
+        self,
+        query: str | None = None,
+        category: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> tuple[list[Paper], int]:
+        """Filter the library for the UI. Returns (one page of papers, total matches).
+
+        `query` matches title, abstract, arxiv_id or an author name (case-insensitive).
+        `category` matches one arXiv category exactly, e.g. "cs.CL".
+        """
+        stmt = select(Paper)
+        if query:
+            pattern = f"%{query.strip()}%"
+            stmt = stmt.where(
+                or_(
+                    Paper.title.ilike(pattern),
+                    Paper.abstract.ilike(pattern),
+                    Paper.arxiv_id.ilike(pattern),
+                    # authors/categories are JSON columns; casting to text lets ILIKE look inside
+                    cast(Paper.authors, String).ilike(pattern),
+                )
+            )
+        if category:
+            stmt = stmt.where(cast(Paper.categories, String).ilike(f'%"{category}"%'))
+
+        total = self.session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        page = stmt.order_by(Paper.published_date.desc()).limit(limit).offset(offset)
+        return list(self.session.scalars(page)), total
+
+    def get_category_counts(self) -> dict[str, int]:
+        """How many papers carry each arXiv category, most common first."""
+        counts: Counter[str] = Counter()
+        for categories in self.session.scalars(select(Paper.categories)):
+            counts.update(categories or [])
+        return dict(counts.most_common())
 
     def get_processed_papers(self, limit: int = 100, offset: int = 0) -> list[Paper]:
         """Get papers that have been successfully processed with PDF content."""

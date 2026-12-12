@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* ── Palette: warm paper + scholarly ink blue ─────────────────────── */
+:root {
+  --paper: #f7f5f0;
+  --surface: #ffffff;
+  --surface-2: #fbfaf7;
+  --ink: #1d1c19;
+  --muted: #6c675e;
+  --faint: #9c968a;
+  --line: #e7e2d7;
+  --accent: #2c4a7c;
+  --accent-ink: #ffffff;
+  --accent-soft: #e9eef7;
+  --success: #2f7a55;
+  --success-soft: #e6f3ec;
+  --warning: #a8701a;
+  --warning-soft: #fbf1de;
+  --danger: #b4443b;
+  --danger-soft: #fbe9e7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #12110f;
+    --surface: #1b1a17;
+    --surface-2: #171614;
+    --ink: #ece8df;
+    --muted: #a7a195;
+    --faint: #7a7569;
+    --line: #2e2c27;
+    --accent: #93acdc;
+    --accent-ink: #12110f;
+    --accent-soft: #1f2636;
+    --success: #6cc79a;
+    --success-soft: #16261e;
+    --warning: #e0b15e;
+    --warning-soft: #2a2215;
+    --danger: #ef8b82;
+    --danger-soft: #2c1816;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --font-sans: var(--font-inter);
+  --font-serif: var(--font-source-serif);
+  --font-mono: var(--font-jetbrains);
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+/* Subtle ruled-paper texture for hero areas */
+.ruled {
+  background-image: linear-gradient(to bottom, color-mix(in oklab, var(--line) 55%, transparent) 1px, transparent 1px);
+  background-size: 100% 32px;
+}
+
+/* Text that shimmers while a step is running */
+.shimmer-text {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--ink) 40%, var(--muted) 80%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* Blinking caret at the end of a streaming answer. A utility (not a plain
+   class) so it works with variants like [&>*:last-child]:caret. */
+@utility caret {
+  &::after {
+    content: "";
+    display: inline-block;
+    width: 0.5ch;
+    height: 1.1em;
+    margin-left: 2px;
+    vertical-align: text-bottom;
+    background: var(--accent);
+    animation: blink 1s steps(2) infinite;
+  }
+}
+
+@keyframes blink {
+  50% { opacity: 0; }
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-text, .caret::after, [class*="caret"] > *::after { animation: none; }
+  .shimmer-text { color: var(--ink); }
+}
