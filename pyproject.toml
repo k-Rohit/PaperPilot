@@ -38,6 +38,7 @@ dependencies = [
     "psycopg[binary]>=3.3.4",
     "pinecone>=10.0.0",
     "pypdfium2>=5.8.0",
+    "pyjwt[crypto]>=2.15.1",
 ]
 readme = "README.md"
 
