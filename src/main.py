@@ -21,6 +21,7 @@ from src.middlewares import RequestLoggingMiddleware
 from src.routers import agentic_ask, ask, ping
 from src.services.agents.factory import make_agentic_rag
 from src.services.arxiv.factory import make_arxiv_client
+from src.services.auth.factory import make_token_verifier
 from src.services.embeddings.factory import make_openai_embeddings_client
 from src.services.openai_.factory import make_openai_client
 from src.services.pdf_parser.factory import make_light_pdf_parser_service
@@ -50,6 +51,10 @@ async def lifespan(app: FastAPI):
     app.state.pdf_parser = make_light_pdf_parser_service()
     app.state.embeddings_service = make_openai_embeddings_client()
     app.state.llm_client = make_openai_client()
+
+    # Fetches the project's public JWKS on first use, then caches it — so this must
+    # be a singleton, or every request would re-fetch the signing key.
+    app.state.token_verifier = make_token_verifier()
 
     # Agentic RAG (compiles the LangGraph once at startup)
     # AsyncPostgresSaver.from_conn_string is an async context manager — everything

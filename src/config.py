@@ -177,6 +177,23 @@ class PineconeSettings(BaseConfigSettings):
     alpha: float = 0.6
 
 
+class AuthSettings(BaseConfigSettings):
+    model_config = SettingsConfigDict(
+        env_file=[".env", str(ENV_FILE_PATH)], env_prefix="AUTH__", extra="ignore", frozen=True, case_sensitive=False
+    )
+    supabase_project_ref: str = "gtgafhyesteppocacaxm"
+    audience: str = "authenticated"
+    algorithms: list[str] = Field(default_factory=lambda: ["ES256"])
+
+    @property
+    def issuer(self) -> str:
+        return f"https://{self.supabase_project_ref}.supabase.co/auth/v1"
+
+    @property
+    def jwks_url(self) -> str:
+        return f"{self.issuer}/.well-known/jwks.json"
+
+
 class Settings(BaseConfigSettings):
     postgres_database_url: str = "postgresql+psycopg2://rag_user:rag_password@localhost:5432/rag_db"
     checkpoint_database_url: str = "postgresql://rag_user:rag_password@localhost:5432/rag_db"  # adding a new variable for checkpoint database url as langgraph requires a different format
@@ -192,6 +209,7 @@ class Settings(BaseConfigSettings):
     retrieval: RetrievalSettings = Field(default_factory=RetrievalSettings)
     chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)
     pinecone_: PineconeSettings = Field(default_factory=PineconeSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
 
 
 @lru_cache(maxsize=1)

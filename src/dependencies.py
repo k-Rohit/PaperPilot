@@ -12,6 +12,7 @@ from collections.abc import Generator
 from functools import lru_cache
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
@@ -21,20 +22,11 @@ from src.db.interfaces.base import BaseDatabase
 from src.services.agents.agentic_rag import AgenticRag
 from src.services.arxiv.client import ArxivClient
 from src.services.auth.models import CurrentUser
+from src.services.auth.verifier import TokenVerifier
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
 from src.services.openai_.client import OpenAIClient
 from src.services.pdf_parser.parser import PDFParserService
 from src.services.pinecone_.client import PineconeClient
-
-bearer_schema = HTTPBearer()
-
-
-async def get_current_user(creds: Annotated[HTTPAuthorizationCredentials, Depends(bearer_schema)]) -> CurrentUser:
-    token = creds.credentials  # the part after the bearer
-    if token != "letmein":
-        raise HTTPException(status_code=401, detail="Invalid token")
-    return CurrentUser(id="dev-user-1", email="me@local")
-
 
 # ─── Settings
 
@@ -98,6 +90,33 @@ def get_agentic_rag(request: Request) -> AgenticRag:
     return request.app.state.agentic_rag
 
 
+# ─── Auth ───────────────────────────────────────────────────────────────
+
+# Pulls the token out of the `Authorization: Bearer <token>` header and 403s when
+# the header is absent. It validates nothing — that's get_current_user's job.
+bearer_schema = HTTPBearer()
+
+
+def get_token_verifier(request: Request) -> TokenVerifier:
+    """Get the shared Supabase token verifier."""
+    return request.app.state.token_verifier
+
+
+async def get_current_user(
+    creds: Annotated[HTTPAuthorizationCredentials, Depends(bearer_schema)],
+    verifier: Annotated[TokenVerifier, Depends(get_token_verifier)],
+) -> CurrentUser:
+    """Authenticate the caller from their bearer token.
+
+    Authentication only: this says *who* is calling, never what they may touch.
+    Per-resource checks (does this user own this thread?) belong in the routes.
+    """
+    try:
+        return verifier.verify(creds.credentials)
+    except jwt.PyJWTError as e:
+        raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
+
+
 # ─── Annotated type aliases (what routes actually use) ──────────────────
 
 SettingsDep = Annotated[Settings, Depends(get_request_settings)]
@@ -109,6 +128,4 @@ EmbeddingsDep = Annotated[OpenAIEmbeddingsClient, Depends(get_embeddings_service
 LLMDep = Annotated[OpenAIClient, Depends(get_llm_client)]
 AgenticRagDep = Annotated[AgenticRag, Depends(get_agentic_rag)]
 PineconeDep = Annotated[PineconeClient, Depends(get_pinecone_client)]
-
-# ─── Auth
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
