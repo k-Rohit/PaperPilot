@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 
-from src.dependencies import EmbeddingsDep, LLMDep, PineconeDep
+from src.dependencies import CurrentUserDep, EmbeddingsDep, LLMDep, PineconeDep
 from src.schemas.api.ask import AskRequest, AskResponse
 
 logger = logging.getLogger(__name__)
@@ -30,6 +30,7 @@ async def ask(
     pinecone: PineconeDep,
     embedder: EmbeddingsDep,
     llm: LLMDep,
+    user: CurrentUserDep,
 ) -> AskResponse:
     """Answer a question grounded in retrieved arXiv paper chunks.
 
@@ -50,7 +51,9 @@ async def ask(
         raise HTTPException(status_code=502, detail=f"Embedding failed: {e}") from e
 
     # 2. Retrieve top-K chunks
-    logger.info(f"Retrieving top {request.top_k} chunks for query: '{request.query[:60]}'")
+    # Query text is deliberately not logged — a search history tied to a stable
+    # user id is a research-interest profile. It's in LangSmith, behind auth.
+    logger.info(f"ask | user={user.id} | retrieving top {request.top_k} chunks")
     hits = pinecone.search(query=request.query, query_embedding=query_embedding, top_k=request.top_k)
 
     if not hits:

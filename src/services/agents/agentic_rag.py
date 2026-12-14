@@ -196,13 +196,15 @@ class AgenticRag:
     async def ask(
         self,
         query: str,
-        user_id: str = "api_user",
+        user_id: str,
         thread_id: str | None = None,
     ) -> dict:
         """Run the agentic graph end-to-end for one user query.
 
         :param query:     The user's question
-        :param user_id:   Optional user identifier (for tracing / logs)
+        :param user_id:   Authenticated caller's id (Supabase `sub`). Required:
+                           it namespaces the checkpoint thread, so a default here
+                           would silently put every caller in one shared history.
         :param thread_id: Conversation id — same id across calls lets the
                            checkpointer restore prior turns. The frontend
                            generates and sends one on every request; a missing
@@ -251,8 +253,11 @@ class AgenticRag:
             graph_config=self.graph_config,
         )
 
-        logger.info(f"Invoking graph for user_id={user_id} thread_id={thread_id} query={query[:80]!r}")
-        config = {"configurable": {"thread_id": thread_id}}
+        # Query text is deliberately not logged — see the note in routers/ask.py.
+        logger.info(f"Invoking graph for user_id={user_id}")
+        # Checkpoint key is namespaced per user: a caller passing someone else's
+        # thread_id lands on a key that doesn't exist, not on their history.
+        config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
         result = await self.graph.ainvoke(state_input, context=runtime_context, config=config)
 
         return {

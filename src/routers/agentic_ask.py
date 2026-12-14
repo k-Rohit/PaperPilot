@@ -40,7 +40,8 @@ async def agentic_ask(request: AskRequest, agent: AgenticRagDep, user: CurrentUs
       4. Optionally rewrites the query and retries (up to N attempts)
       5. Generates the final answer from relevant chunks
     """
-    logger.info(f"agentic_ask | user={user.email} |query={request.query[:80]!r}")
+    # Query text is deliberately not logged — see the note in ask.py.
+    logger.info(f"agentic_ask | user={user.id}")
 
     run_tree = get_current_run_tree()
     if run_tree and request.thread_id:
@@ -48,7 +49,7 @@ async def agentic_ask(request: AskRequest, agent: AgenticRagDep, user: CurrentUs
         run_tree.add_metadata({"session_id": request.thread_id})
 
     try:
-        result = await agent.ask(query=request.query, thread_id=request.thread_id)
+        result = await agent.ask(query=request.query, thread_id=request.thread_id, user_id=user.id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
