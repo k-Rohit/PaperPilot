@@ -28,12 +28,12 @@ def load_documents(num_papers: int = 10, seed: int = 42) -> dict[str, str]:
         docs = {p.arxiv_id: p.raw_text for p in papers if p.raw_text}  # skip papers with no parsed text
 
     random.seed(seed)  # same shuffle every run
-    candidates = random.sample(sorted(docs), len(docs))  # shuffle all ids
+    candidates = random.sample(sorted(docs), len(docs))
     picked = {}
-    for arxiv_id in candidates:  # walk the shuffled list...
-        if pinecone.get_chunks_by_paper(arxiv_id):  # ...skip any not in Pinecone
+    for arxiv_id in candidates:
+        if pinecone.get_chunks_by_paper(arxiv_id):
             picked[arxiv_id] = docs[arxiv_id]
-        if len(picked) == num_papers:  # ...stop at num_papers
+        if len(picked) == num_papers:
             break
     return picked
 
