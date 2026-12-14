@@ -1,6 +1,8 @@
 import logging
+import time
+from collections.abc import AsyncIterator
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 
@@ -30,6 +32,7 @@ from .nodes import (
     translate_query_for_arxiv,
 )
 from .state import AgentState
+from .stream_events import ANSWER_NODES, describe_result, describe_start, node_phase
 from .tools import create_live_fetch_tool, create_retriever_tool
 
 logger = logging.getLogger(__name__)
@@ -212,6 +215,20 @@ class AgenticRag:
         :returns:         Dict with query, answer, sources, retrieval_attempts
         :raises ValueError: if query is empty, or thread_id is missing
         """
+        self.validate(query, thread_id)
+        state_input = self._initial_state(query, user_id)
+        runtime_context = self._runtime_context()
+
+        logger.info(f"Invoking graph for user_id={user_id} thread_id={thread_id} query={query[:80]!r}")
+        config = {"configurable": {"thread_id": thread_id}}
+        result = await self.graph.ainvoke(state_input, context=runtime_context, config=config)
+
+        return self._final_payload(query, result)
+
+    # ─── Shared setup for ask() and astream() ──────────────────────────────
+
+    @staticmethod
+    def validate(query: str, thread_id: str | None) -> None:
         if not query or not query.strip():
             raise ValueError("Query cannot be empty")
         if not thread_id:
@@ -222,8 +239,10 @@ class AgenticRag:
                 "isn't passing it through."
             )
 
-        # Initial state — every AgentState field explicitly set
-        state_input: AgentState = {
+    @staticmethod
+    def _initial_state(query: str, user_id: str) -> AgentState:
+        """Initial state — every AgentState field explicitly set."""
+        return {
             "messages": [HumanMessage(content=query)],
             "retrieval_attempts": 0,
             "guardrail_result": None,
@@ -243,18 +262,16 @@ class AgenticRag:
             "live_fetch_log": [],
         }
 
-        # Runtime dependencies bundled for every node
-        runtime_context = Context(
+    def _runtime_context(self) -> Context:
+        """Runtime dependencies bundled for every node."""
+        return Context(
             pinecone_client=self.pinecone,
             embeddings_client=self.openaiembeddings,
             openai_client=self.openai_,
             graph_config=self.graph_config,
         )
 
-        logger.info(f"Invoking graph for user_id={user_id} thread_id={thread_id} query={query[:80]!r}")
-        config = {"configurable": {"thread_id": thread_id}}
-        result = await self.graph.ainvoke(state_input, context=runtime_context, config=config)
-
+    def _final_payload(self, query: str, result: dict) -> dict:
         return {
             "query": query,
             "answer": self._extract_answer(result),
@@ -263,6 +280,95 @@ class AgenticRag:
             "retrieval_attempts": result.get("retrieval_attempts", 0),
             "grading_results": result.get("grading_results", []),
         }
+
+    async def astream(
+        self,
+        query: str,
+        user_id: str = "api_user",
+        thread_id: str | None = None,
+    ) -> AsyncIterator[dict]:
+        """Run the graph and yield UI events as each node starts and finishes.
+
+        Same graph and same checkpointing as `ask()`; the only difference is
+        that the caller sees progress live instead of one response at the end.
+
+        Yields dicts with a "type" key:
+            step_start  {id, node, phase, label}
+            step_end    {id, node, phase, label, detail, items, status, duration_ms}
+            token       {text}                      (answer tokens, generate node only)
+            final       {query, answer, sources, reasoning_steps, retrieval_attempts}
+
+        :raises ValueError: if query is empty, or thread_id is missing
+        """
+        self.validate(query, thread_id)
+        state_input = self._initial_state(query, user_id)
+        runtime_context = self._runtime_context()
+        # metadata.session_id groups every turn of a chat into one LangSmith Thread
+        config = {"configurable": {"thread_id": thread_id}, "metadata": {"session_id": thread_id}}
+        threshold = self.graph_config.guardrail_threshold
+
+        started: dict[str, float] = {}
+        final_state: dict = {}
+        logger.info(f"Streaming graph for user_id={user_id} thread_id={thread_id} query={query[:80]!r}")
+
+        async for mode, chunk in self.graph.astream(
+            state_input,
+            context=runtime_context,
+            config=config,
+            stream_mode=["tasks", "messages", "values"],
+        ):
+            if mode == "values":
+                final_state = chunk  # full state after each step; the last one is the result
+                continue
+
+            if mode == "messages":
+                message, metadata = chunk
+                # Only answer tokens. Other nodes call the LLM for JSON (scores, routes).
+                if isinstance(message, AIMessageChunk) and metadata.get("langgraph_node") in ANSWER_NODES and message.content:
+                    yield {"type": "token", "text": message.content}
+                continue
+
+            node = chunk.get("name", "")
+            task_id = chunk.get("id", "")
+            if "result" not in chunk and "error" not in chunk:
+                started[task_id] = time.perf_counter()
+                yield {
+                    "type": "step_start",
+                    "id": task_id,
+                    "node": node,
+                    "phase": node_phase(node),
+                    "label": describe_start(node),
+                }
+                continue
+
+            duration_ms = int((time.perf_counter() - started.pop(task_id, time.perf_counter())) * 1000)
+            if chunk.get("error"):
+                yield {
+                    "type": "step_end",
+                    "id": task_id,
+                    "node": node,
+                    "phase": node_phase(node),
+                    "label": f"{describe_start(node)} failed",
+                    "detail": str(chunk["error"]),
+                    "items": [],
+                    "status": "error",
+                    "duration_ms": duration_ms,
+                }
+                continue
+
+            described = describe_result(node, chunk.get("result"), guardrail_threshold=threshold)
+            yield {
+                "type": "step_end",
+                "id": task_id,
+                "node": node,
+                "phase": node_phase(node),
+                "duration_ms": duration_ms,
+                **described,
+            }
+
+        final = self._final_payload(query, final_state)
+        final.pop("grading_results", None)  # pydantic objects; the UI already got them per step
+        yield {"type": "final", **final}
 
     @staticmethod
     def _extract_answer(result: dict) -> str:

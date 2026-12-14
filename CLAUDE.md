@@ -39,6 +39,7 @@ Python tooling is **`uv`**, Python `>=3.12,<3.13`.
 ```
 uv sync                                   # install deps
 make api                                  # uvicorn with reload → http://localhost:8000 (chat UI at /, docs at /docs)
+make web                                  # Next.js UI (web/) → http://localhost:3000; needs `make api` running
 make start / make stop                    # API in Docker (no local infra: Postgres = Supabase, Pinecone = hosted)
 
 uv run ruff check src evals scripts tests # lint (I, F, E, W, B, RET, SIM, UP)
@@ -67,7 +68,8 @@ Dependencies flow downward.
 
 ```
 ENTRYPOINTS     src/main.py (FastAPI; lifespan builds services onto app.state)
-                src/routers/{ping,ask,agentic_ask}.py   (/api/v1/health, /ask, /agentic_ask)
+                src/routers/{ping,ask,agentic_ask,papers}.py   (/api/v1/health, /ask, /agentic_ask, /agentic_ask/stream, /papers)
+                web/ (Next.js UI: landing, library, paper page, research chat with live agent trace)
                 scripts/ingest_papers.py  (.github/workflows/ingest.yml, weekdays 06:00 UTC)
                 evals/ , scripts/{create_thresholds,promote}.py, tests/
        ↓
