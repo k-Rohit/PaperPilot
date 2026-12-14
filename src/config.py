@@ -140,6 +140,12 @@ class RetrievalSettings(BaseConfigSettings):
     top_k: int = 5  # chunks retrieved per question
 
 
+class RateLimitSettings(BaseConfigSettings):
+    """Retrieval knobs shared by /ask, the agent and the evals — one value, used everywhere."""
+
+    requests_per_day: int = 3
+
+
 class ChunkingSettings(BaseConfigSettings):
     """How papers are split before indexing. Changing these only takes effect after re-ingesting every paper."""
 
