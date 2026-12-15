@@ -8,7 +8,9 @@ parameters. FastAPI auto-injects the dependency at call time.
 
 """
 
+import math
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Annotated
 
@@ -19,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from src.config import Settings
 from src.db.interfaces.base import BaseDatabase
+from src.repositories.usage import UsageRepository
 from src.services.agents.agentic_rag import AgenticRag
 from src.services.arxiv.client import ArxivClient
 from src.services.auth.models import CurrentUser
@@ -117,6 +120,57 @@ async def get_current_user(
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
 
 
+# ─── Rate limiting ──────────────────────────────────────────────────────
+
+
+def _seconds_until_utc_midnight() -> int:
+    """How long until the quota window rolls over, in seconds.
+
+    Feeds the `Retry-After` header, which per RFC 9110 must be a seconds count
+    or an HTTP-date — never a human phrase like "7 hours". Clients parse it.
+    """
+    now = datetime.now(UTC)
+    next_midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return int((next_midnight - now).total_seconds())
+
+
+def _humanize(seconds: int) -> str:
+    """The same wait, phrased for a person to read in the error message.
+
+    Rounds UP, so the message never tells someone to retry before the window
+    has actually rolled over.
+    """
+    hours = math.ceil(seconds / 3600)
+    if hours <= 1:
+        return "in less than an hour"
+    return f"in about {hours} hours"
+
+
+def enforce_rate_limit(
+    user: Annotated[CurrentUser, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_request_settings)],
+) -> None:
+    """Spend one of the caller's daily requests, or 429.
+
+    One counter per user per UTC day, shared by /ask and /agentic_ask — so the
+    quota is combined across both endpoints rather than per-endpoint.
+
+    This runs BEFORE the route body, so a request that later fails (a 502 from
+    OpenAI, say) still costs the caller one request. That's deliberate: the
+    quota exists to cap spend on the expensive calls, and those have already
+    been authorised by the time the route body runs.
+    """
+    limit = settings.rate_limit.requests_per_day
+    if not UsageRepository(session).try_consume(user.id, limit):
+        retry_after = _seconds_until_utc_midnight()
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily limit of {limit} requests reached. Try again {_humanize(retry_after)}.",
+            headers={"Retry-After": str(retry_after)},  # seconds: for the client, not the human
+        )
+
+
 # ─── Annotated type aliases (what routes actually use) ──────────────────
 
 SettingsDep = Annotated[Settings, Depends(get_request_settings)]
@@ -129,3 +183,5 @@ LLMDep = Annotated[OpenAIClient, Depends(get_llm_client)]
 AgenticRagDep = Annotated[AgenticRag, Depends(get_agentic_rag)]
 PineconeDep = Annotated[PineconeClient, Depends(get_pinecone_client)]
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
+# Returns nothing — it's used for its side effect (spend a request, or raise 429).
+RateLimitDep = Annotated[None, Depends(enforce_rate_limit)]

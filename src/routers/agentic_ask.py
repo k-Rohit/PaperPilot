@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 
-from src.dependencies import AgenticRagDep, CurrentUserDep
+from src.dependencies import AgenticRagDep, CurrentUserDep, RateLimitDep
 from src.schemas.api.ask import AgenticAskResponse, AskRequest
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,9 @@ def _trace_inputs(inputs: dict) -> dict:
 
 @router.post("/agentic_ask", response_model=AgenticAskResponse)
 @traceable(name="agentic_ask_request", run_type="chain", process_inputs=_trace_inputs)
-async def agentic_ask(request: AskRequest, agent: AgenticRagDep, user: CurrentUserDep) -> AgenticAskResponse:
+async def agentic_ask(
+    request: AskRequest, agent: AgenticRagDep, user: CurrentUserDep, _quota: RateLimitDep
+) -> AgenticAskResponse:
     """Answer a question via the agentic RAG loop.
 
     Unlike `/ask` (one-shot retrieve → LLM), this endpoint:

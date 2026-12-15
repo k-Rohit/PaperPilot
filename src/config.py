@@ -141,7 +141,7 @@ class RetrievalSettings(BaseConfigSettings):
 
 
 class RateLimitSettings(BaseConfigSettings):
-    """Retrieval knobs shared by /ask, the agent and the evals — one value, used everywhere."""
+    """Daily per-user request quota, shared by /ask and /agentic_ask (one combined counter)."""
 
     requests_per_day: int = 3
 
@@ -184,9 +184,6 @@ class PineconeSettings(BaseConfigSettings):
 
 
 class AuthSettings(BaseConfigSettings):
-    model_config = SettingsConfigDict(
-        env_file=[".env", str(ENV_FILE_PATH)], env_prefix="AUTH__", extra="ignore", frozen=True, case_sensitive=False
-    )
     supabase_project_ref: str = "gtgafhyesteppocacaxm"
     audience: str = "authenticated"
     algorithms: list[str] = Field(default_factory=lambda: ["ES256"])
@@ -216,6 +213,7 @@ class Settings(BaseConfigSettings):
     chunking: ChunkingSettings = Field(default_factory=ChunkingSettings)
     pinecone_: PineconeSettings = Field(default_factory=PineconeSettings)
     auth: AuthSettings = Field(default_factory=AuthSettings)
+    rate_limit: RateLimitSettings = Field(default_factory=RateLimitSettings)
 
 
 @lru_cache(maxsize=1)

@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from langsmith import traceable
 from langsmith.run_helpers import get_current_run_tree
 
-from src.dependencies import CurrentUserDep, EmbeddingsDep, LLMDep, PineconeDep
+from src.dependencies import CurrentUserDep, EmbeddingsDep, LLMDep, PineconeDep, RateLimitDep
 from src.schemas.api.ask import AskRequest, AskResponse
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,7 @@ async def ask(
     embedder: EmbeddingsDep,
     llm: LLMDep,
     user: CurrentUserDep,
+    _quota: RateLimitDep,
 ) -> AskResponse:
     """Answer a question grounded in retrieved arXiv paper chunks.
 
