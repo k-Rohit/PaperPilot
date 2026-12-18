@@ -37,7 +37,6 @@ class PostgreSQLDatabase(BaseDatabase):
     def startup(self) -> None:
         """Initialize the database connection."""
         try:
-            # Log the host only — the URL carries the Supabase password.
             logger.info(
                 f"Attempting to connect to PostgreSQL at: {self.database_url.split('@')[1] if '@' in self.database_url else 'localhost'}"
             )
