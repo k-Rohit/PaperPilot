@@ -8,7 +8,6 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.db.interfaces.base import BaseDatabase
-from src.schemas.database.config import PostgreSQLSettings
 
 logger = logging.getLogger(__name__)
 
@@ -19,24 +18,35 @@ Base = declarative_base()
 class PostgreSQLDatabase(BaseDatabase):
     """PostgreSQL database implementation."""
 
-    def __init__(self, config: PostgreSQLSettings):
-        self.config = config
+    def __init__(self, database_url: str, echo_sql: bool = False, pool_size: int = 5, max_overflow: int = 0):
+        """
+        :param database_url: SQLAlchemy connection URL. No default on purpose — a
+                             missing URL should fail loudly here, not silently connect
+                             somewhere unintended.
+        :param echo_sql:     Log every statement SQLAlchemy emits.
+        :param pool_size:    Connections held open. Kept small for Supabase's pooler.
+        :param max_overflow: Extra connections allowed beyond pool_size.
+        """
+        self.database_url = database_url
+        self.echo_sql = echo_sql
+        self.pool_size = pool_size
+        self.max_overflow = max_overflow
         self.engine: Engine | None = None
         self.session_factory: sessionmaker | None = None
 
     def startup(self) -> None:
         """Initialize the database connection."""
         try:
-            # Log connection attempt
+            # Log the host only — the URL carries the Supabase password.
             logger.info(
-                f"Attempting to connect to PostgreSQL at: {self.config.database_url.split('@')[1] if '@' in self.config.database_url else 'localhost'}"
+                f"Attempting to connect to PostgreSQL at: {self.database_url.split('@')[1] if '@' in self.database_url else 'localhost'}"
             )
 
             self.engine = create_engine(
-                self.config.database_url,
-                echo=self.config.echo_sql,
-                pool_size=self.config.pool_size,
-                max_overflow=self.config.max_overflow,
+                self.database_url,
+                echo=self.echo_sql,
+                pool_size=self.pool_size,
+                max_overflow=self.max_overflow,
                 pool_pre_ping=True,  # Verify connections before use
             )
 
