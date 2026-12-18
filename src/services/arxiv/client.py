@@ -4,141 +4,149 @@ import time
 import xml.etree.ElementTree as ET
 from functools import cached_property
 from pathlib import Path
-from typing import List, Optional
 from urllib.parse import quote, urlencode
 
 import httpx
+
 from src.config import ArxivSettings
-from src.exceptions import ArxivAPIException, ArxivAPIRateLimitError, ArxivAPITimeoutError, ArxivParseError, PDFDownloadException, PDFDownloadTimeoutError
+from src.exceptions import (
+    ArxivAPIException,
+    ArxivAPITimeoutError,
+    ArxivParseError,
+    PDFDownloadException,
+    PDFDownloadTimeoutError,
+)
 from src.schemas.arxiv.paper import ArxivPaper
 
 logger = logging.getLogger(__name__)
 
+
 class ArxivClient:
-     '''
-     Client for fetching papers from arxiv API
-     '''
-     
-     def __init__(self, settings:ArxivSettings):
-          self._settings = settings
-          self._last_request_time: Optional[float] = None
-     
-     @cached_property
-     def pdf_cache_dir(self) -> Path:
-          cache_dir = Path(self._settings.pdf_cache_dir)
-          cache_dir.mkdir(parents=True,exist_ok=True)
-          return cache_dir
-     
-     @property
-     def base_url(self) -> str:
-          return self._settings.base_url
-     
-     @property
-     def namespaces(self) -> str:
-          return self._settings.namespaces
+    """
+    Client for fetching papers from arxiv API
+    """
 
-     @property
-     def rate_limit_delay(self) -> float:
-          return self._settings.rate_limit_delay
+    def __init__(self, settings: ArxivSettings):
+        self._settings = settings
+        self._last_request_time: float | None = None
 
-     @property
-     def timeout_seconds(self) -> int:
-          return self._settings.timeout_seconds
+    @cached_property
+    def pdf_cache_dir(self) -> Path:
+        cache_dir = Path(self._settings.pdf_cache_dir)
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        return cache_dir
 
-     @property
-     def max_results(self) -> int:
-          return self._settings.max_results
+    @property
+    def base_url(self) -> str:
+        return self._settings.base_url
 
-     @property
-     def search_category(self) -> str:
-          return self._settings.search_category
-     
-     async def fetch_papers(
-          self,
-          max_results: Optional[int] = None,
-          start: int = 0,
-          sort_by: str = "submittedDate",
-          sort_order: str = "descending",
-          from_date: Optional[str] = None,
-          to_date: Optional[str] = None,
-     ) -> List[ArxivPaper]:
-          """Fetch papers from arXiv for the configured category.
+    @property
+    def namespaces(self) -> str:
+        return self._settings.namespaces
 
-          Args:
-                    max_results: Maximum number of papers to fetch (uses settings default if None)
-                    start: Starting index for pagination
-                    sort_by: Sort criteria (submittedDate, lastUpdatedDate, relevance)
-                    sort_order: Sort order (ascending, descending)
-                    from_date: Filter papers submitted after this date (format: YYYYMMDD)
-                    to_date: Filter papers submitted before this date (format: YYYYMMDD)
+    @property
+    def rate_limit_delay(self) -> float:
+        return self._settings.rate_limit_delay
 
-          Returns:
-               List of ArxivPaper objects for the configured category
+    @property
+    def timeout_seconds(self) -> int:
+        return self._settings.timeout_seconds
 
-          """
-          if max_results is None:
-               max_results = self.max_results
-          
-          # Build search query
-          search_query = f"cat:{self.search_category}"
-          
-          # Add date filtering if provided
-          if from_date or to_date:
-          # Convert dates to arXiv format (YYYYMMDDHHMM) - use 0000 for start of day, 2359 for end
+    @property
+    def max_results(self) -> int:
+        return self._settings.max_results
+
+    @property
+    def search_category(self) -> str:
+        return self._settings.search_category
+
+    async def fetch_papers(
+        self,
+        max_results: int | None = None,
+        start: int = 0,
+        sort_by: str = "submittedDate",
+        sort_order: str = "descending",
+        from_date: str | None = None,
+        to_date: str | None = None,
+    ) -> list[ArxivPaper]:
+        """Fetch papers from arXiv for the configured category.
+
+        Args:
+                  max_results: Maximum number of papers to fetch (uses settings default if None)
+                  start: Starting index for pagination
+                  sort_by: Sort criteria (submittedDate, lastUpdatedDate, relevance)
+                  sort_order: Sort order (ascending, descending)
+                  from_date: Filter papers submitted after this date (format: YYYYMMDD)
+                  to_date: Filter papers submitted before this date (format: YYYYMMDD)
+
+        Returns:
+             List of ArxivPaper objects for the configured category
+
+        """
+        if max_results is None:
+            max_results = self.max_results
+
+        # Build search query
+        search_query = f"cat:{self.search_category}"
+
+        # Add date filtering if provided
+        if from_date or to_date:
+            # Convert dates to arXiv format (YYYYMMDDHHMM) - use 0000 for start of day, 2359 for end
             date_from = f"{from_date}0000" if from_date else "*"
             date_to = f"{to_date}2359" if to_date else "*"
             # Use correct arXiv API syntax with + symbols
             search_query += f" AND submittedDate:[{date_from}+TO+{date_to}]"
 
-          params = {
-               "search_query": search_query,
-               "start": start,
-               "max_results": min(max_results, 2000),
-               "sortBy": sort_by,
-               "sortOrder": sort_order,
-          }
+        params = {
+            "search_query": search_query,
+            "start": start,
+            "max_results": min(max_results, 2000),
+            "sortBy": sort_by,
+            "sortOrder": sort_order,
+        }
 
-          safe = ":+[]"  # Don't encode :, +, [, ] characters needed for arXiv queries
-          url = f"{self.base_url}?{urlencode(params, quote_via=quote, safe=safe)}"
-          
-          try:
-               logger.info(f"Fetching {max_results} {self.search_category} papers from arxiv")
-               
-               if self._last_request_time is not None:
-                    time_since_last_req = time.time() - self._last_request_time
-                    if time_since_last_req < self.rate_limit_delay:
-                         sleep_time = self.rate_limit_delay - time_since_last_req
-                         await asyncio.sleep(sleep_time)
-               
-               self._last_request_time = time.time()
-               
-               async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                    response = await client.get(url)
-                    response.raise_for_status()
-                    xml_data = response.text
-               
-               papers = self._parse_response(xml_data)
-               logger.info(f"Fetched {len(papers)} papers.")
-          
-          except httpx.TimeoutException as e:
-               logger.error(f"arXiv API timeout: {e}")
-               raise ArxivAPITimeoutError(f"arXiv API request timed out: {e}")
-          
-          except httpx.HTTPStatusError as e:
-               logger.error(f"arXiv API HTTP error: {e}")
-               raise ArxivAPIException(f"arXiv API returned error {e.response.status_code}: {e}")
-          except Exception as e:
+        safe = ":+[]"  # Don't encode :, +, [, ] characters needed for arXiv queries
+        url = f"{self.base_url}?{urlencode(params, quote_via=quote, safe=safe)}"
+
+        try:
+            logger.info(f"Fetching {max_results} {self.search_category} papers from arxiv")
+
+            if self._last_request_time is not None:
+                time_since_last_req = time.time() - self._last_request_time
+                if time_since_last_req < self.rate_limit_delay:
+                    sleep_time = self.rate_limit_delay - time_since_last_req
+                    await asyncio.sleep(sleep_time)
+
+            self._last_request_time = time.time()
+
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                xml_data = response.text
+
+            papers = self._parse_response(xml_data)
+            logger.info(f"Fetched {len(papers)} papers.")
+
+        except httpx.TimeoutException as e:
+            logger.error(f"arXiv API timeout: {e}")
+            raise ArxivAPITimeoutError(f"arXiv API request timed out: {e}")
+
+        except httpx.HTTPStatusError as e:
+            logger.error(f"arXiv API HTTP error: {e}")
+            raise ArxivAPIException(f"arXiv API returned error {e.response.status_code}: {e}")
+        except Exception as e:
             logger.error(f"Failed to fetch papers from arXiv: {e}")
             raise ArxivAPIException(f"Unexpected error fetching papers from arXiv: {e}")
-          return papers
-     async def fetch_papers_with_query(
+        return papers
+
+    async def fetch_papers_with_query(
         self,
         search_query: str,
-        max_results: Optional[int] = None,
+        max_results: int | None = None,
         start: int = 0,
         sort_by: str = "submittedDate",
         sort_order: str = "descending",
-    ) -> List[ArxivPaper]:
+    ) -> list[ArxivPaper]:
         """
         Fetch papers from arXiv using a custom search query.
 
@@ -205,9 +213,8 @@ class ArxivClient:
         except Exception as e:
             logger.error(f"Failed to fetch papers from arXiv: {e}")
             raise ArxivAPIException(f"Unexpected error fetching papers from arXiv: {e}")
-               
-     async def fetch_paper_by_id(self,arxiv_id: str) -> Optional[ArxivPaper]:
-          
+
+    async def fetch_paper_by_id(self, arxiv_id: str) -> ArxivPaper | None:
         """
         Fetch a specific paper by its arXiv ID.
 
@@ -216,28 +223,24 @@ class ArxivClient:
 
         Returns:
             ArxivPaper object or None if not found
-        """ 
+        """
         # clean the arxiv id
-        clean_id = arxiv_id.split('v')[0] if "v" in arxiv_id else arxiv_id
-        params = {
-             "id_list":clean_id,
-             "max_results" : 1
-        }
-        safe = ":+[]*" # Don't ecode these characters, these are needed for query
-        url = f"{self.base_url}?{urlencode(params,safe=safe,quote_via=quote)}"
-        
+        clean_id = arxiv_id.split("v")[0] if "v" in arxiv_id else arxiv_id
+        params = {"id_list": clean_id, "max_results": 1}
+        safe = ":+[]*"  # Don't ecode these characters, these are needed for query
+        url = f"{self.base_url}?{urlencode(params, safe=safe, quote_via=quote)}"
+
         try:
-             async with httpx.AsyncClient() as client:
-                  response = await client.get(url=url)
-                  response.raise_for_status()
-                  xml_data = response.text
-             papers = self._parse_response(xml_data)
-             
-             if papers:
-                  return papers[0]
-             else:
-                  logger.warning(f"Paper {arxiv_id} not found")
-                  return None
+            async with httpx.AsyncClient() as client:
+                response = await client.get(url=url)
+                response.raise_for_status()
+                xml_data = response.text
+            papers = self._parse_response(xml_data)
+
+            if papers:
+                return papers[0]
+            logger.warning(f"Paper {arxiv_id} not found")
+            return None
         except httpx.TimeoutException as e:
             logger.error(f"arXiv API timeout for paper {arxiv_id}: {e}")
             raise ArxivAPITimeoutError(f"arXiv API request timed out for paper {arxiv_id}: {e}")
@@ -247,61 +250,61 @@ class ArxivClient:
         except Exception as e:
             logger.error(f"Failed to fetch paper {arxiv_id} from arXiv: {e}")
             raise ArxivAPIException(f"Unexpected error fetching paper {arxiv_id} from arXiv: {e}")
-     
-     def _parse_response(self, xml_data: str) -> List[ArxivPaper]:
-          
-          try:
-               root = ET.fromstring(xml_data)
-               entries = root.findall("atom:entry",self.namespaces)
-               
-               papers = []
-               for entry in entries:
-                    paper = self._parse_single_entry(entry)
-                    if paper:
-                         papers.append(paper)
-               
-               return papers
-          except ET.ParseError as e:
-               logger.error(f"Failed to parse arXiv XML response: {e}")
-               raise ArxivParseError(f"Failed to parse arXiv XML response: {e}")
-          except Exception as e:
-               logger.error(f"Unexpected error parsing arXiv response: {e}")
-               raise ArxivParseError(f"Unexpected error parsing arXiv response: {e}")
-     
-     def _parse_single_entry(self,entry:ET.Element) -> Optional[ArxivPaper]:
-          """ 
-          Parse a single entry from arxiv XML response
-          
-          Args:
-               entry: XML text
-          Returns:
-               ArxivPaper object or None if parsing fails
-          """ 
-          try:
-               arxiv_id = self._get_arxiv_id(entry)
-               if not arxiv_id:
-                    return None
-               title = self._get_text(entry,"atom:title",clean_newlines=True)
-               authors = self._get_authors(entry)
-               abstract = self._get_text(entry,"atom:summary",clean_newlines=True)
-               published = self._get_text(entry,"atom:published")
-               categories = self._get_categories(entry)
-               pdf_url = self._get_pdf_url(entry)
-               
-               return ArxivPaper(
-                    arxiv_id=arxiv_id,
-                    title=title,
-                    authors=authors,
-                    abstract=abstract,
-                    published_date=published,
-                    categories=categories,
-                    pdf_url=pdf_url
-               )
-          except Exception as e:
-               logger.error(f"Failed to parse entry: {e}")
-               return None
-     
-     def _get_text(self, element: ET.Element, path: str, clean_newlines: bool = False) -> str:
+
+    def _parse_response(self, xml_data: str) -> list[ArxivPaper]:
+
+        try:
+            root = ET.fromstring(xml_data)
+            entries = root.findall("atom:entry", self.namespaces)
+
+            papers = []
+            for entry in entries:
+                paper = self._parse_single_entry(entry)
+                if paper:
+                    papers.append(paper)
+
+            return papers
+        except ET.ParseError as e:
+            logger.error(f"Failed to parse arXiv XML response: {e}")
+            raise ArxivParseError(f"Failed to parse arXiv XML response: {e}")
+        except Exception as e:
+            logger.error(f"Unexpected error parsing arXiv response: {e}")
+            raise ArxivParseError(f"Unexpected error parsing arXiv response: {e}")
+
+    def _parse_single_entry(self, entry: ET.Element) -> ArxivPaper | None:
+        """
+        Parse a single entry from arxiv XML response
+
+        Args:
+             entry: XML text
+        Returns:
+             ArxivPaper object or None if parsing fails
+        """
+        try:
+            arxiv_id = self._get_arxiv_id(entry)
+            if not arxiv_id:
+                return None
+            title = self._get_text(entry, "atom:title", clean_newlines=True)
+            authors = self._get_authors(entry)
+            abstract = self._get_text(entry, "atom:summary", clean_newlines=True)
+            published = self._get_text(entry, "atom:published")
+            categories = self._get_categories(entry)
+            pdf_url = self._get_pdf_url(entry)
+
+            return ArxivPaper(
+                arxiv_id=arxiv_id,
+                title=title,
+                authors=authors,
+                abstract=abstract,
+                published_date=published,
+                categories=categories,
+                pdf_url=pdf_url,
+            )
+        except Exception as e:
+            logger.error(f"Failed to parse entry: {e}")
+            return None
+
+    def _get_text(self, element: ET.Element, path: str, clean_newlines: bool = False) -> str:
         """
         Extract text from XML element safely.
 
@@ -319,8 +322,8 @@ class ArxivClient:
 
         text = elem.text.strip()
         return text.replace("\n", " ") if clean_newlines else text
-   
-     def _get_arxiv_id(self, entry: ET.Element) -> Optional[str]:
+
+    def _get_arxiv_id(self, entry: ET.Element) -> str | None:
         """
         Extract arXiv ID from entry.
 
@@ -334,8 +337,8 @@ class ArxivClient:
         if id_elem is None or id_elem.text is None:
             return None
         return id_elem.text.split("/")[-1]
-     
-     def _get_authors(self, entry: ET.Element) -> List[str]:
+
+    def _get_authors(self, entry: ET.Element) -> list[str]:
         """
         Extract author names from entry.
 
@@ -352,25 +355,24 @@ class ArxivClient:
                 authors.append(name)
         return authors
 
-     def _get_categories(self, entry: ET.Element) -> List[str]:
-          
-          """
-          Extract categories from entry.
+    def _get_categories(self, entry: ET.Element) -> list[str]:
+        """
+        Extract categories from entry.
 
-          Args:
-               entry: XML entry element
+        Args:
+             entry: XML entry element
 
-          Returns:
-               List of category terms
-          """
-          categories = []
-          for category in entry.findall("atom:category",self.namespaces):
-               term = category.get("term")
-               if term:
-                    categories.append(term)
-          return categories
-     
-     def _get_pdf_url(self, entry: ET.Element) -> str:
+        Returns:
+             List of category terms
+        """
+        categories = []
+        for category in entry.findall("atom:category", self.namespaces):
+            term = category.get("term")
+            if term:
+                categories.append(term)
+        return categories
+
+    def _get_pdf_url(self, entry: ET.Element) -> str:
         """
         Extract PDF URL from entry links.
 
@@ -380,15 +382,15 @@ class ArxivClient:
         Returns:
             PDF URL or empty string (always HTTPS)
         """
-        for link in entry.findall("atom:link",self.namespaces):
-             if link.get("type") == "application/pdf":
-                  url = link.get("href","")
-                  if url.startswith("http://arxiv.org/"):
-                       url = url.replace("http://arxiv.org/","https://arxiv.org/")
-                  return url
+        for link in entry.findall("atom:link", self.namespaces):
+            if link.get("type") == "application/pdf":
+                url = link.get("href", "")
+                if url.startswith("http://arxiv.org/"):
+                    url = url.replace("http://arxiv.org/", "https://arxiv.org/")
+                return url
         return ""
 
-     async def download_pdf(self, paper: ArxivPaper, force_download: bool = False) -> Optional[Path]:
+    async def download_pdf(self, paper: ArxivPaper, force_download: bool = False) -> Path | None:
         """
         Download PDF for a given paper to local cache.
 
@@ -413,10 +415,9 @@ class ArxivClient:
         # Download with retry
         if await self._download_with_retry(paper.pdf_url, pdf_path):
             return pdf_path
-        else:
-            return None
+        return None
 
-     def _get_pdf_path(self, arxiv_id: str) -> Path:
+    def _get_pdf_path(self, arxiv_id: str) -> Path:
         """
         Get the local path for a PDF file.
 
@@ -428,15 +429,15 @@ class ArxivClient:
         """
         safe_filename = arxiv_id.replace("/", "_") + ".pdf"
         return self.pdf_cache_dir / safe_filename
-   
-     async def _download_with_retry(self, url: str, path: Path, max_retries: Optional[int]=None) -> bool:
-          """ Download a file with the retry logic """
-          if max_retries is None:
-               max_retries = self._settings.download_max_retries
-          logger.info(f"Downloading PDF from {url}")
-          # Respect rate limits
-          await asyncio.sleep(self.rate_limit_delay)
-          for attempt in range(max_retries):
+
+    async def _download_with_retry(self, url: str, path: Path, max_retries: int | None = None) -> bool:
+        """Download a file with the retry logic"""
+        if max_retries is None:
+            max_retries = self._settings.download_max_retries
+        logger.info(f"Downloading PDF from {url}")
+        # Respect rate limits
+        await asyncio.sleep(self.rate_limit_delay)
+        for attempt in range(max_retries):
             try:
                 async with httpx.AsyncClient(timeout=float(self.timeout_seconds)) as client:
                     async with client.stream("GET", url) as response:
@@ -448,7 +449,7 @@ class ArxivClient:
                 return True
             except httpx.TimeoutException as e:
                 if path.exists():
-                      path.unlink()
+                    path.unlink()
                 if attempt < max_retries - 1:
                     wait_time = self._settings.download_retry_delay_base * (attempt + 1)
                     logger.warning(f"PDF download timeout (attempt {attempt + 1}/{max_retries}): {e}")
@@ -458,8 +459,8 @@ class ArxivClient:
                     logger.error(f"PDF download failed after {max_retries} attempts due to timeout: {e}")
                     raise PDFDownloadTimeoutError(f"PDF download timed out after {max_retries} attempts: {e}")
             except httpx.HTTPError as e:
-                if path.exists(): 
-                     path.unlink()
+                if path.exists():
+                    path.unlink()
                 if attempt < max_retries - 1:
                     wait_time = self._settings.download_retry_delay_base * (attempt + 1)  # Exponential backoff
                     logger.warning(f"Download failed (attempt {attempt + 1}/{max_retries}): {e}")
@@ -471,4 +472,4 @@ class ArxivClient:
             except Exception as e:
                 logger.error(f"Unexpected download error: {e}")
                 raise PDFDownloadException(f"Unexpected error during PDF download: {e}")
-          return False
+        return False
