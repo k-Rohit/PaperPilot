@@ -1,6 +1,10 @@
+import warnings
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import cast, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import SAWarning
 from sqlalchemy.orm import Session
 
 from src.models.paper import Paper
@@ -85,6 +89,52 @@ class PaperRepository:
             "text_extraction_rate": (papers_with_text / processed_papers * 100) if processed_papers > 0 else 0,
         }
 
+    def _library_filters(self, q: str | None, category: str | None) -> list:
+        """Shared WHERE clauses for search() and search_count().
+
+        One helper on purpose: if the two built their filters separately they
+        would drift, and `total` would stop agreeing with `items`.
+        """
+        filters = []
+        if q:
+            like = f"%{q}%"
+            filters.append(or_(Paper.title.ilike(like), Paper.abstract.ilike(like)))
+        if category:
+            filters.append(cast(Paper.categories, JSONB).contains([category]))
+        return filters
+
+    def search(self, q: str | None = None, category: str | None = None, limit: int = 20, offset: int = 0) -> list[Paper]:
+        """One page of the library, newest first."""
+        stmt = (
+            select(Paper)
+            .where(*self._library_filters(q, category))
+            .order_by(Paper.published_date.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt))
+
+    def search_count(self, q: str | None = None, category: str | None = None) -> int:
+        """How many papers match, ignoring limit/offset — drives UI pagination."""
+        stmt = select(func.count(Paper.id)).where(*self._library_filters(q, category))
+        return self.session.scalar(stmt) or 0
+
+    def get_categories(self) -> list[str]:
+        """Every distinct arXiv category in the corpus, sorted.
+
+        categories is a JSON array per row, so it's unnested into one row per
+        value before DISTINCT — again via a JSONB cast.
+        """
+        element = func.jsonb_array_elements_text(cast(Paper.categories, JSONB)).column_valued("category")
+        stmt = select(element).select_from(Paper).distinct().order_by(element)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", r".*cartesian product.*", SAWarning)
+            return list(self.session.scalars(stmt))
+
+    def get_latest_published(self) -> datetime | None:
+        """Publication date of the newest paper, for the library header."""
+        return self.session.scalar(select(func.max(Paper.published_date)))
+
     def update(self, paper: Paper) -> Paper:
         self.session.add(paper)
         self.session.commit()
@@ -92,27 +142,10 @@ class PaperRepository:
         return paper
 
     def upsert(self, paper_create: PaperCreate) -> Paper:
-        # "UPSERT" = UPDATE if the row exists, INSERT if it doesn't.
-        # This makes the write path IDEMPOTENT: calling upsert twice with the
-        # same arxiv_id results in one row, not a duplicate or a unique-constraint
-        # crash. Required so ingestion can safely re-run / retry without breaking.
-
-        # Step 1: look up by the unique key (arxiv_id) to see if it's already in DB.
-        # get_by_arxiv_id returns Optional[Paper] — Paper if found, None if not.
         existing_paper = self.get_by_arxiv_id(paper_create.arxiv_id)
 
         if existing_paper:
-            # UPDATE path: a row with this arxiv_id already exists.
-            # Copy each field from the incoming schema onto the existing model.
-            # exclude_unset=True filters out fields the caller didn't pass.
-            # So if you build a PaperCreate # with just arxiv_id and title, only those two columns get updated.
-            # raw_text, sections, etc. # stay untouched on the existing row.
-            # Without that flag, un-passed fields would come through as None and silently wipe out existing data.
             for key, value in paper_create.model_dump(exclude_unset=True).items():
                 setattr(existing_paper, key, value)
-            # update() flushes the mutations to Postgres (UPDATE statement) and
-            # refreshes the in-memory object with new server-side values
-            # (e.g. the updated_at timestamp).
             return self.update(existing_paper)
-        # INSERT path: no existing row — fall through to create() to insert.
         return self.create(paper_create)
