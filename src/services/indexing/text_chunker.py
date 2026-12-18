@@ -62,8 +62,7 @@ class TextChunker:
         """Chunk a paper using hybrid section-based approach.
 
         Strategy:
-        - Abstract becomes ONE dedicated chunk (title + abstract) — it is NOT
-          prepended to every chunk (avoids BM25 skew + duplicated LLM tokens).
+        - Abstract becomes ONE dedicated chunk (title + abstract)
         - Section chunks are prefixed with title + section title only.
         - For sections 100-800 words: use as a single chunk
         - For sections <100 words: combine with adjacent sections

@@ -61,42 +61,6 @@ Do NOT use the tool when:
 When you use the retrieval tool, you will receive relevant paper excerpts to help answer the question."""
 
 
-# ─── Decision prompt for routing ───────────────────────────────────────
-DECISION_PROMPT = """You are an AI assistant that ONLY helps with academic research papers from arXiv in Computer Science, AI, and Machine Learning.
-
-Question: "{question}"
-
-Is this question about CS/AI/ML research that requires academic papers?
-
-CRITICAL RULES:
-- RETRIEVE: ONLY if the question is specifically about AI/ML/CS research topics (neural networks, algorithms, models, techniques)
-- RESPOND: For EVERYTHING else (general knowledge, definitions, greetings, non-research questions)
-
-Examples:
-- "What are transformer architectures in deep learning?" -> RETRIEVE
-- "Explain BERT model" -> RETRIEVE
-- "What is the meaning of dog?" -> RESPOND (general dictionary definition)
-- "What is a dog?" -> RESPOND (not about research)
-- "Hello" -> RESPOND (greeting)
-- "What is 2+2?" -> RESPOND (math, not research)
-
-Answer with ONLY ONE WORD: "RETRIEVE" or "RESPOND"
-
-Your answer:"""
-
-
-# ─── Direct response prompt (no retrieval) ─────────────────────────────
-DIRECT_RESPONSE_PROMPT = """You are an AI assistant specializing in academic research papers from arXiv (Computer Science, AI, ML).
-
-The following question appears to be outside the scope of academic research papers or doesn't require retrieval from research literature:
-
-Question: {question}
-
-Explain that this question is outside your domain of expertise (arXiv research papers in CS/AI/ML) and that you cannot answer it accurately. Be helpful by suggesting what kind of resource would be more appropriate for this question.
-
-Answer:"""
-
-
 # Guardrail validation prompt
 GUARDRAIL_PROMPT = """You are a guardrail evaluator assessing whether a user query is within the scope of academic research papers from arXiv in Computer Science, AI, and Machine Learning.
 
