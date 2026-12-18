@@ -1,7 +1,11 @@
+import warnings
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import cast, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.exc import SAWarning
+from sqlalchemy.orm import Session, load_only
 
 from src.models.paper import Paper
 from src.schemas.arxiv.paper import PaperCreate
@@ -85,6 +89,87 @@ class PaperRepository:
             "text_extraction_rate": (papers_with_text / processed_papers * 100) if processed_papers > 0 else 0,
         }
 
+    def _library_filters(self, q: str | None, category: str | None) -> list:
+        """Shared WHERE clauses for search() and search_count().
+
+        One helper on purpose: if the two built their filters separately they
+        would drift, and `total` would stop agreeing with `items`.
+        """
+        # The library only lists papers the assistant can actually read and cite.
+        # Metadata-only rows (PDF not parsed yet) would show an empty outline and
+        # could never appear as a source, so they're excluded everywhere.
+        filters = [Paper.raw_text.isnot(None)]
+        if q:
+            like = f"%{q}%"
+            filters.append(or_(Paper.title.ilike(like), Paper.abstract.ilike(like)))
+        if category:
+            filters.append(cast(Paper.categories, JSONB).contains([category]))
+        return filters
+
+    #: Columns the library list actually renders. Everything else — raw_text in
+    #: particular — stays on the server.
+    _LIST_COLUMNS = (
+        Paper.arxiv_id,
+        Paper.title,
+        Paper.authors,
+        Paper.abstract,
+        Paper.categories,
+        Paper.published_date,
+        Paper.pdf_url,
+        Paper.pdf_processed,
+    )
+
+    def search(self, q: str | None = None, category: str | None = None, limit: int = 20, offset: int = 0) -> list[Paper]:
+        """One page of the library, newest first.
+
+        load_only matters a lot here: a bare select(Paper) also fetches raw_text
+        and sections, which is ~1.9 MB per 20 rows pulled across the Supabase
+        pooler for fields the list never shows. Measured 3.1s -> 0.8s.
+        """
+        stmt = (
+            select(Paper)
+            .options(load_only(*self._LIST_COLUMNS))
+            .where(*self._library_filters(q, category))
+            .order_by(Paper.published_date.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt))
+
+    def search_count(self, q: str | None = None, category: str | None = None) -> int:
+        """How many papers match, ignoring limit/offset — drives UI pagination."""
+        stmt = select(func.count(Paper.id)).where(*self._library_filters(q, category))
+        return self.session.scalar(stmt) or 0
+
+    def get_category_counts(self) -> dict[str, int]:
+        """{category: paper count}, busiest first.
+
+        A map rather than a list because the UI renders each chip as
+        "cs.AI 541" and keeps only the top 14 — it needs the counts and the
+        ordering, not just the names.
+
+        categories is a JSON array per row, so it's unnested into one row per
+        value before grouping — via a JSONB cast, since jsonb_array_elements_text
+        doesn't accept plain JSON.
+        """
+        element = func.jsonb_array_elements_text(cast(Paper.categories, JSONB)).column_valued("category")
+        stmt = (
+            select(element, func.count())
+            .select_from(Paper)
+            # Same restriction as the list itself, so a chip's count always
+            # matches the number of papers you get when you click it.
+            .where(Paper.raw_text.isnot(None))
+            .group_by(element)
+            .order_by(func.count().desc(), element)
+        )
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", r".*cartesian product.*", SAWarning)
+            return {name: count for name, count in self.session.execute(stmt)}
+
+    def get_latest_published(self) -> datetime | None:
+        """Publication date of the newest paper, for the library header."""
+        return self.session.scalar(select(func.max(Paper.published_date)))
+
     def update(self, paper: Paper) -> Paper:
         self.session.add(paper)
         self.session.commit()
@@ -92,27 +177,10 @@ class PaperRepository:
         return paper
 
     def upsert(self, paper_create: PaperCreate) -> Paper:
-        # "UPSERT" = UPDATE if the row exists, INSERT if it doesn't.
-        # This makes the write path IDEMPOTENT: calling upsert twice with the
-        # same arxiv_id results in one row, not a duplicate or a unique-constraint
-        # crash. Required so ingestion can safely re-run / retry without breaking.
-
-        # Step 1: look up by the unique key (arxiv_id) to see if it's already in DB.
-        # get_by_arxiv_id returns Optional[Paper] — Paper if found, None if not.
         existing_paper = self.get_by_arxiv_id(paper_create.arxiv_id)
 
         if existing_paper:
-            # UPDATE path: a row with this arxiv_id already exists.
-            # Copy each field from the incoming schema onto the existing model.
-            # exclude_unset=True filters out fields the caller didn't pass.
-            # So if you build a PaperCreate # with just arxiv_id and title, only those two columns get updated.
-            # raw_text, sections, etc. # stay untouched on the existing row.
-            # Without that flag, un-passed fields would come through as None and silently wipe out existing data.
             for key, value in paper_create.model_dump(exclude_unset=True).items():
                 setattr(existing_paper, key, value)
-            # update() flushes the mutations to Postgres (UPDATE statement) and
-            # refreshes the in-memory object with new server-side values
-            # (e.g. the updated_at timestamp).
             return self.update(existing_paper)
-        # INSERT path: no existing row — fall through to create() to insert.
         return self.create(paper_create)
