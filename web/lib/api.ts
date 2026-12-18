@@ -48,7 +48,17 @@ export class ApiError extends Error {
 
 /* ── Types mirroring the backend schemas ────────────────────────────── */
 
-export type Phase = "understand" | "plan" | "search" | "evaluate" | "answer" | "other";
+/**
+ * Which stage of the real LangGraph a step belongs to. These map onto the nodes
+ * in src/services/agents/nodes/, so the rail reflects the actual graph:
+ *   understand → guardrail_node, out_of_scope_node
+ *   route      → tool_router_node, translate_query_node
+ *   retrieve   → retrieve_node, tool_retrieve, live_fetch_call/summary_node
+ *   grade      → grade_document_node, rewrite_query_node
+ *   answer     → generate_answer_node
+ *   other      → condense_followup_node and anything unclassified
+ */
+export type Phase = "understand" | "route" | "retrieve" | "grade" | "answer" | "other";
 
 export type StepItem =
   | { kind: "query"; text: string }

@@ -19,24 +19,27 @@ import {
 import type { AgentStep, Phase, StepItem } from "@/lib/api";
 import { seconds } from "@/lib/format";
 
+// One entry per real stage of the graph — see the Phase type in lib/api.ts for
+// which nodes map to which key. "other" is deliberately absent: condense runs on
+// follow-ups only and shouldn't add a rail stop the first question never reaches.
 const PHASES: { key: Phase; label: string; icon: typeof Search }[] = [
   { key: "understand", label: "Understand", icon: ShieldCheck },
-  { key: "plan", label: "Plan", icon: Compass },
-  { key: "search", label: "Search", icon: Search },
-  { key: "evaluate", label: "Evaluate", icon: ListChecks },
+  { key: "route", label: "Route", icon: Compass },
+  { key: "retrieve", label: "Retrieve", icon: Search },
+  { key: "grade", label: "Grade", icon: ListChecks },
   { key: "answer", label: "Answer", icon: PenLine },
 ];
 
 const PHASE_ICON: Record<Phase, typeof Search> = {
   understand: ShieldCheck,
-  plan: Compass,
-  search: Search,
-  evaluate: ListChecks,
+  route: Compass,
+  retrieve: Search,
+  grade: ListChecks,
   answer: PenLine,
   other: Workflow,
 };
 
-/* ── Phase rail: Understand → Plan → Search → Evaluate → Answer ───────── */
+/* ── Phase rail: Understand → Route → Retrieve → Grade → Answer ───────── */
 function PhaseRail({ steps, running }: { steps: AgentStep[]; running: boolean }) {
   const reached = new Set(steps.map((s) => s.phase));
   const current = running ? steps.findLast?.((s) => s.status === "running")?.phase : undefined;

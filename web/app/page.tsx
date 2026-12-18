@@ -24,7 +24,10 @@ export default function Home() {
       {/* Hero */}
       <section className="relative overflow-hidden">
         <div className="ruled pointer-events-none absolute inset-0 opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
-        <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-16 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
+        {/* items-start, not items-center: TraceDemo's height changes every tick as its
+            scripted steps appear, and centring re-centres the headline against it on
+            every frame, making the h1 drift up and down. */}
+        <div className="relative mx-auto grid max-w-7xl items-start gap-14 px-5 pb-16 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
           <Reveal>
             <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted">
               <Sparkles className="h-3.5 w-3.5 text-accent" />
