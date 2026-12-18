@@ -39,5 +39,7 @@ class PaperDetailResponse(PaperSummary):
 class LibraryStatsResponse(BaseModel):
     total_papers: int
     processed_papers: int
-    categories: list[str]
+    # {category: count}, busiest first — the UI renders "cs.AI 541" chips and
+    # keeps the top 14, so it needs counts and order, not just names.
+    categories: dict[str, int]
     latest_published: datetime | None

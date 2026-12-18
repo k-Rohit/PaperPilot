@@ -114,7 +114,8 @@ export type PaperList = { items: Paper[]; total: number };
 export type LibraryStats = {
   total_papers: number;
   processed_papers: number;
-  categories: string[];
+  /** {category: count}, busiest first — Library.tsx does Object.entries(...).slice(0, 14). */
+  categories: Record<string, number>;
   latest_published: string | null;
 };
 
