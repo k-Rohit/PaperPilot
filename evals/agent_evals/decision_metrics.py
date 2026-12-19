@@ -74,4 +74,4 @@ async def evaluate_decisions() -> dict[str, float]:
 if __name__ == "__main__":
     import asyncio
 
-    print(asyncio.run(evaluate_tool_routing()))
+    print(asyncio.run(evaluate_decisions()))

@@ -1,12 +1,11 @@
 import logging
-from typing import Dict, List
 
 from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
 from ..context import Context
-from ..state   import AgentState
-from .utils    import get_latest_query
+from ..state import AgentState
+from .utils import get_latest_query
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +13,7 @@ logger = logging.getLogger(__name__)
 async def ainvoke_out_of_scope_step(
     state: AgentState,
     runtime: Runtime[Context],
-) -> Dict[str, List[AIMessage]]:
+) -> dict[str, list[AIMessage]]:
     """Polite refusal for off-topic queries. No LLM call — fixed template."""
     logger.info("NODE: out_of_scope")
     question = get_latest_query(state["messages"])

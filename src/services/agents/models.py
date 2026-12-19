@@ -152,6 +152,35 @@ class ToolSelection(BaseModel):
     reason: str = Field(default="", description="Brief reason for the choice")
 
 
+class ScopeAndRoute(BaseModel):
+    """GuardrailScoring + ToolSelection in one shape, for the merged first node.
+
+    The guardrail and the router were two LLM calls that both classified the same
+    question — "is this in scope?" then "which tool?". One call answers both, taking
+    the happy path from 4 LLM calls to 3.
+
+    `score` keeps the 0-100 scale rather than a boolean so the existing
+    `guardrail_threshold` still decides the cut-off: the threshold stays a tunable in
+    config, not a judgement baked into the prompt.
+
+    `tool` is required even when the query is off-topic, because a structured-output
+    schema cannot make one field conditional on another. For an out-of-scope query the
+    graph routes to out_of_scope_node and never reads it, so the value is ignored
+    rather than wrong.
+
+    Example:
+        "what's the weather?"            -> score=10,  tool="retrieve" (ignored)
+        "explain attention"              -> score=95,  tool="retrieve"
+        "find new papers on diffusion"   -> score=90,  tool="fetch_live_papers",
+                                            topic="diffusion"
+    """
+
+    score: int = Field(ge=0, le=100, description="Relevance score between 0 and 100")
+    reason: str = Field(description="Brief reason for the score")
+    tool: Literal["retrieve", "fetch_live_papers"] = Field(description="Which tool should handle this request")
+    topic: str | None = Field(default=None, description="Subject matter, set only for fetch_live_papers")
+
+
 class ArxivQueryTranslation(BaseModel):
     """Structured output for translating a user query into an arXiv search query.
 

@@ -7,6 +7,7 @@ from .out_of_scope_node import ainvoke_out_of_scope_step
 from .retrieve_node import initiate_retrieve
 from .rewrite_query_node import rewrite_query
 from .router_node import route_after_tool, route_after_tool_selection, select_tool
+from .scope_and_route_node import route_after_scope_and_route, scope_and_route
 from .translate_query_node import translate_query_for_arxiv
 
 __all__ = [
@@ -26,4 +27,8 @@ __all__ = [
     "translate_query_for_arxiv",
     "initiate_live_fetch",
     "finalize_live_fetch",
+    # Merged scope + routing (replaces score_user_query + select_tool in the graph;
+    # the originals stay exported so the baseline eval can still measure them).
+    "scope_and_route",
+    "route_after_scope_and_route",
 ]

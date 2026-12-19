@@ -21,12 +21,10 @@ from .nodes import (
     initiate_live_fetch,
     initiate_retrieve,
     rewrite_query,
-    route,
     route_after_grading,
+    route_after_scope_and_route,
     route_after_tool,
-    route_after_tool_selection,
-    score_user_query,
-    select_tool,
+    scope_and_route,
     translate_query_for_arxiv,
 )
 from .state import AgentState
@@ -101,7 +99,7 @@ class AgenticRag:
 
         logger.info("Adding nodes to workflow graph")
         workflow.add_node("condense_followup_node", ainvoke_condense_followup)
-        workflow.add_node("guardrail_node", score_user_query)
+        workflow.add_node("scope_and_route_node", scope_and_route)
         workflow.add_node("retrieve_node", initiate_retrieve)
         workflow.add_node("out_of_scope_node", ainvoke_out_of_scope_step)
         workflow.add_node("tool_retrieve", ToolNode(tools))
@@ -109,7 +107,6 @@ class AgenticRag:
         workflow.add_node("rewrite_query_node", rewrite_query)
         workflow.add_node("generate_answer_node", ainvoke_generate_answer)
         workflow.add_node("translate_query_node", translate_query_for_arxiv)
-        workflow.add_node("tool_router_node", select_tool)
         workflow.add_node("live_fetch_call_node", initiate_live_fetch)
         workflow.add_node("live_fetch_summary_node", finalize_live_fetch)
 
@@ -118,29 +115,24 @@ class AgenticRag:
         ## Adding edges
         # START → condense_followup if there are multiple human messages, otherwise skip to guardrail
         workflow.add_edge(START, "condense_followup_node")
-        workflow.add_edge("condense_followup_node", "guardrail_node")
+        workflow.add_edge("condense_followup_node", "scope_and_route_node")
 
-        # guardrail → retrieve OR out_of_scope
+        # One node, one LLM call, three ways out: off-topic, search what we have, or go
+        # fetch from arXiv. Was two nodes and two LLM calls (guardrail then router) that
+        # classified the same sentence; scope is still checked first, inside the router
+        # function, so an off-topic query exits whatever tool was named for it.
         workflow.add_conditional_edges(
-            "guardrail_node",
-            route,
+            "scope_and_route_node",
+            route_after_scope_and_route,
             {
-                "continue": "tool_router_node",
-                "out_of_scope": "out_of_scope_node",
+                "out_of_scope_node": "out_of_scope_node",
+                "retrieve_node": "retrieve_node",
+                "translate_query_node": "translate_query_node",
             },
         )
 
         # out_of_scope → END
         workflow.add_edge("out_of_scope_node", END)
-
-        workflow.add_conditional_edges(
-            "tool_router_node",
-            route_after_tool_selection,
-            {
-                "retrieve_node": "retrieve_node",
-                "translate_query_node": "translate_query_node",
-            },
-        )
         # live fetch path: translate the topic → build the tool call → run it
         workflow.add_edge("translate_query_node", "live_fetch_call_node")
         workflow.add_edge("live_fetch_call_node", "tool_retrieve")
@@ -202,15 +194,11 @@ class AgenticRag:
         """Run the agentic graph end-to-end for one user query.
 
         :param query:     The user's question
-        :param user_id:   Authenticated caller's id (Supabase `sub`). Required:
+        :param user_id:   Authenticated caller's id. Required:
                            it namespaces the checkpoint thread, so a default here
                            would silently put every caller in one shared history.
         :param thread_id: Conversation id — same id across calls lets the
-                           checkpointer restore prior turns. The frontend
-                           generates and sends one on every request; a missing
-                           thread_id here means a caller integration forgot to
-                           wire it through, so this raises rather than masking
-                           it with a throwaway random id.
+                           checkpointer restore prior turns.
         :returns:         Dict with query, answer, sources, retrieval_attempts
         :raises ValueError: if query is empty, or thread_id is missing
         """
@@ -253,10 +241,7 @@ class AgenticRag:
             graph_config=self.graph_config,
         )
 
-        # Query text is deliberately not logged — see the note in routers/ask.py.
         logger.info(f"Invoking graph for user_id={user_id}")
-        # Checkpoint key is namespaced per user: a caller passing someone else's
-        # thread_id lands on a key that doesn't exist, not on their history.
         config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
         result = await self.graph.ainvoke(state_input, context=runtime_context, config=config)
 

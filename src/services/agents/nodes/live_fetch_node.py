@@ -1,13 +1,13 @@
 import logging
 import time
-from typing import Any, Dict
+from typing import Any
 
 from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
 from ..context import Context
-from ..state   import AgentState
-from .utils    import get_latest_tool_artifact
+from ..state import AgentState
+from .utils import get_latest_tool_artifact
 
 logger = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 async def initiate_live_fetch(
     state: AgentState,
     runtime: Runtime[Context],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Emit the tool call that fetches new papers from arXiv.
 
     Deterministic — no LLM call. The router already decided we're fetching, and
@@ -26,9 +26,9 @@ async def initiate_live_fetch(
     """
     logger.info("NODE: initiate_live_fetch")
 
-    graph_config       = runtime.context.graph_config
+    graph_config = runtime.context.graph_config
     arxiv_search_query = state.get("arxiv_search_query")
-    topic_label        = state.get("live_fetch_topic_label") or state.get("target_topic") or ""
+    topic_label = state.get("live_fetch_topic_label") or state.get("target_topic") or ""
 
     # translate_query_node always sets this (it has its own fallback), so an empty value
     # means the graph reached here by an unexpected path. Bail out with a plain message
@@ -47,12 +47,12 @@ async def initiate_live_fetch(
                 content="",
                 tool_calls=[
                     {
-                        "id":   "live_fetch_1",
+                        "id": "live_fetch_1",
                         "name": "fetch_live_papers",
                         "args": {
                             "arxiv_search_query": arxiv_search_query,
-                            "topic_label":        topic_label,
-                            "max_results":        graph_config.live_fetch_max_results,
+                            "topic_label": topic_label,
+                            "max_results": graph_config.live_fetch_max_results,
                         },
                     }
                 ],
@@ -64,7 +64,7 @@ async def initiate_live_fetch(
 async def finalize_live_fetch(
     state: AgentState,
     runtime: Runtime[Context],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Record what the live fetch actually did, for the user-facing reasoning steps.
 
     The tool already wrote a human-readable summary into the ToolMessage content
@@ -84,9 +84,9 @@ async def finalize_live_fetch(
         return {"live_fetch_log": ["Searched arXiv for new papers."]}
 
     topic_label = artifact.get("topic_label", "the topic")
-    indexed     = artifact.get("papers_indexed", 0)
-    skipped     = artifact.get("papers_skipped_existing", 0)
-    chunks      = artifact.get("chunks_indexed", 0)
+    indexed = artifact.get("papers_indexed", 0)
+    skipped = artifact.get("papers_skipped_existing", 0)
+    chunks = artifact.get("chunks_indexed", 0)
 
     if indexed:
         line = f"Fetched {indexed} new paper(s) on '{topic_label}' from arXiv ({chunks} chunks indexed)"

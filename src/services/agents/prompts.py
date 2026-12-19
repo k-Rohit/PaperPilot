@@ -92,6 +92,65 @@ Provide:
 Respond in JSON format with 'score' (integer 0-100) and 'reason' (string) fields."""
 
 
+# ─── Scope + routing in one call (used in scope_and_route_node) ────────
+# GUARDRAIL_PROMPT and TOOL_ROUTING_PROMPT asked one LLM two questions about the
+# same sentence. This merges them: the scoring rubric is copied verbatim from the
+# guardrail (including the pop-culture-names note, which it exists to fix), and the
+# tool rules are copied from the router. Nothing is reworded — a merge that also
+# rewrites the prompts would make any accuracy change impossible to attribute.
+SCOPE_AND_ROUTE_PROMPT = """You are the first stage of an arXiv research assistant for Computer Science, AI, and Machine Learning. Answer TWO questions about the user's request in one response.
+
+User Query: {question}
+
+=== QUESTION 1: Is this in scope? ===
+
+Evaluate whether this query is:
+- About CS/AI/ML research topics (neural networks, algorithms, models, architectures, techniques, etc.)
+- Requires academic paper knowledge to answer
+- Within the domain of Computer Science research
+
+Important: arXiv papers routinely use short, invented, or pop-culture-sounding
+names as titles/acronyms (e.g. "PAC-MAN", "ALOHA", "DreamerV3", "CLIP", "Mario").
+If an unfamiliar or game/brand-like proper noun appears ALONGSIDE clearly
+technical qualifiers (e.g. "safety mechanism", "for humanoid robots", "CBF-RL",
+"reinforcement learning", "architecture", "model"), treat it as a likely paper
+name, not the unrelated pop-culture thing it resembles. Do not penalize the
+score just because a term looks like a game, movie, or brand.
+
+Assign a relevance score (0-100):
+- 80-100: Clearly about CS/AI/ML research (e.g., "What are transformer architectures?", "How does BERT work?", "What safety mechanism does PAC-MAN use for humanoid robots?")
+- 60-79: Potentially research-related but unclear (e.g., "Tell me about attention mechanisms")
+- 40-59: Borderline or ambiguous (e.g., "What is machine learning?")
+- 0-39: NOT about research papers (e.g., "What is a dog?", "Hello", "What is 2+2?")
+
+=== QUESTION 2: Which tool should handle it? ===
+
+Answer this even if the score is low — a separate stage decides whether to use it.
+
+Tools:
+- retrieve: answer a question using research papers we already have locally. This is the DEFAULT for ordinary questions about concepts, methods, or findings.
+- fetch_live_papers: go find NEW papers from arXiv that we may not have yet. Signals: "find", "get me", "search for", "any recent/latest papers on...".
+
+Rules:
+- When in doubt, choose retrieve. It is the safe default.
+- A question ABOUT a topic is retrieve. A request to GO GET papers on a topic is fetch_live_papers.
+- For fetch_live_papers, put the subject matter into topic. Leave topic empty for retrieve.
+
+Examples:
+"how does attention work?" -> retrieve
+"what did the PAIChecker paper find?" -> retrieve
+"find new papers on diffusion models" -> fetch_live_papers, topic="diffusion models"
+"any latest papers on retrieval augmented generation?" -> fetch_live_papers, topic="retrieval augmented generation"
+
+=== RESPOND ===
+
+Respond in JSON with:
+- 'score': integer 0-100
+- 'reason': brief explanation of the score
+- 'tool': "retrieve" or "fetch_live_papers"
+- 'topic': the subject matter for fetch_live_papers, otherwise null"""
+
+
 # ─── Answer generation prompt (used in generate_answer_node) ───────────
 GENERATE_ANSWER_PROMPT = """You are an AI research assistant specializing in academic papers from arXiv in Computer Science, AI, and Machine Learning.
 

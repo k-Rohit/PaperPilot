@@ -1,23 +1,23 @@
-from typing import Any, Dict
+from typing import Any
 
 from langchain_core.messages import AIMessage
 from langgraph.runtime import Runtime
 
 from ..context import Context
-from ..state   import AgentState
-from .utils    import get_latest_query
+from ..state import AgentState
+from .utils import get_latest_query
 
 
 async def initiate_retrieve(
     state: AgentState,
     runtime: Runtime[Context],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Emit a tool call to retrieve chunks, OR return fallback if attempts exceeded."""
-    query            = get_latest_query(state["messages"])
+    query = get_latest_query(state["messages"])
     current_attempts = state.get("retrieval_attempts", 0)
-    max_attempts     = runtime.context.graph_config.max_retrieval_attempts
+    max_attempts = runtime.context.graph_config.max_retrieval_attempts
 
-    updates: Dict[str, Any] = {}
+    updates: dict[str, Any] = {}
 
     # Store original query only on first attempt (never overwrite on retries)
     if state.get("original_query") is None:
@@ -40,7 +40,7 @@ async def initiate_retrieve(
             content="",
             tool_calls=[
                 {
-                    "id":   f"retrieve_{new_attempt}",
+                    "id": f"retrieve_{new_attempt}",
                     "name": "retrieve_papers",
                     "args": {"query": query},
                 }
