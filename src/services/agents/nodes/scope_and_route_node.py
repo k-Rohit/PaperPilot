@@ -32,8 +32,8 @@ async def scope_and_route(
 ) -> dict:
     """Score the query for on-topic-ness and pick a tool, in one call.
 
-    :returns: `guardrail_result` (so `route` can compare it to the threshold),
-              plus `tool_selection` and `target_topic` for `route_after_tool_selection`.
+    :returns: `guardrail_result`, `tool_selection` and `target_topic` — all three are
+              read by `route_after_scope_and_route` to pick the next node.
     """
     logger.info("NODE: scope_and_route")
     start_time = time.time()

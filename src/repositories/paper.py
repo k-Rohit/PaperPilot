@@ -1,6 +1,5 @@
 import warnings
 from datetime import datetime
-from uuid import UUID
 
 from sqlalchemy import cast, func, or_, select
 from sqlalchemy.dialects.postgresql import JSONB
@@ -40,14 +39,6 @@ class PaperRepository:
         # scalar() is a SQLAlchemy shortcut that returns a single value from a query, not a row of multiple values.
         return self.session.scalar(stmt)
 
-    def get_by_id(self, paper_id: UUID) -> Paper | None:
-        stmt = select(Paper).where(Paper.id == paper_id)
-        return self.session.scalar(stmt)
-
-    def get_all(self, limit: int = 100, offset: int = 0) -> list[Paper]:
-        stmt = select(Paper).order_by(Paper.published_date.desc()).limit(limit).offset(offset)
-        return list(self.session.scalars(stmt))
-
     def get_count(self) -> int:
         stmt = select(func.count(Paper.id))
         return self.session.scalar(stmt) or 0
@@ -55,18 +46,6 @@ class PaperRepository:
     def get_processed_papers(self, limit: int = 100, offset: int = 0) -> list[Paper]:
         """Get papers that have been successfully processed with PDF content."""
         stmt = select(Paper).where(Paper.pdf_processed).order_by(Paper.pdf_processing_date.desc()).limit(limit).offset(offset)
-        return list(self.session.scalars(stmt))
-
-    def get_unprocessed_papers(self, limit: int = 100, offset: int = 0) -> list[Paper]:
-        """Get papers that haven't been processed for PDF content yet."""
-        stmt = select(Paper).where(not Paper.pdf_processed).order_by(Paper.published_date.desc()).limit(limit).offset(offset)
-        return list(self.session.scalars(stmt))
-
-    def get_papers_with_raw_text(self, limit: int = 100, offset: int = 0) -> list[Paper]:
-        """Get papers that have raw text content stored."""
-        stmt = (
-            select(Paper).where(Paper.raw_text is not None).order_by(Paper.pdf_processing_date.desc()).limit(limit).offset(offset)
-        )
         return list(self.session.scalars(stmt))
 
     def get_processing_stats(self) -> dict:

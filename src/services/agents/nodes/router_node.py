@@ -50,13 +50,6 @@ async def select_tool(
     return {"tool_selection": selected_tool, "target_topic": topic}
 
 
-def route_after_tool_selection(state: AgentState) -> Literal["retrieve_node", "translate_query_node"]:
-    """Read the router's choice and pick the next move'"""
-    if state.get("tool_selection") == "fetch_live_papers":
-        return "translate_query_node"
-    return "retrieve_node"
-
-
 def route_after_tool(state: AgentState) -> Literal["grade_document_node", "live_fetch_summary_node"]:
     """Send a just-executed tool's result to the handler that understands it.
 

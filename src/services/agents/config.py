@@ -17,7 +17,6 @@ class GraphConfig(BaseModel):
     :param temperature: Temperature for LLM generation (0.0 = deterministic)
     :param top_k: Number of documents to retrieve from search
     :param enable_tracing: Whether to enable Langfuse tracing
-    :param enable_live_fetch: Whether the agent may fetch new papers from arXiv on demand
     :param live_fetch_max_results: Max papers to pull per live fetch (each costs a PDF download + parse)
     :param metadata: Additional runtime metadata for tracking and analytics
     :param settings: Application settings instance for environment and service config
@@ -28,7 +27,6 @@ class GraphConfig(BaseModel):
     model: str = "gpt-4o-mini"
     temperature: float = 0.0
     top_k: int = Field(default_factory=lambda: get_settings().retrieval.top_k)
-    enable_live_fetch: bool = True
     live_fetch_max_results: int = 3
     metadata: dict[str, Any] = {}
     settings: Settings = Field(default_factory=get_settings)

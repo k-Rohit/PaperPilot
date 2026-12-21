@@ -140,9 +140,3 @@ class HybridIndexingService:
             f"{total_stats['total_chunks_indexed']} chunks indexed"
         )
         return total_stats
-
-    async def reindex_paper(self, arxiv_id: str, paper_data: dict) -> dict[str, int]:
-        """Reindex a paper by deleting old chunks and creating new ones."""
-        self.pinecone_client.delete_paper_chunks(arxiv_id)
-        logger.info(f"Deleted existing chunks for paper {arxiv_id}")
-        return await self.index_paper(paper_data)
