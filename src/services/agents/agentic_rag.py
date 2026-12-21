@@ -1,6 +1,8 @@
 import logging
+import time
+from typing import Any
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
@@ -32,6 +34,22 @@ from .tools import create_live_fetch_tool, create_retriever_tool
 
 logger = logging.getLogger(__name__)
 
+# Node → stage, for the UI's trace rail. Mirrors the `Phase` union in web/lib/api.ts;
+# a node missing here lands in "other".
+NODE_PHASES: dict[str, str] = {
+    "condense_followup_node": "other",
+    "scope_and_route_node": "understand",
+    "out_of_scope_node": "understand",
+    "translate_query_node": "route",
+    "retrieve_node": "retrieve",
+    "tool_retrieve": "retrieve",
+    "live_fetch_call_node": "retrieve",
+    "live_fetch_summary_node": "retrieve",
+    "grade_document_node": "grade",
+    "rewrite_query_node": "grade",
+    "generate_answer_node": "answer",
+}
+
 
 class AgenticRag:
     """Agentic RAG service.
@@ -52,7 +70,7 @@ class AgenticRag:
         """Initialize agentic RAG service.
 
         :param pinecone:              Client for document search
-        :param openaiembeddings:        Client for embeddings
+        :param openaiembeddings:      Client for embeddings
         :param graph_config:            Configuration for graph execution
         :param checkpointer:            LangGraph checkpointer for conversational memory
         :param metadata_fetcher:        Ingestion pipeline, used by the live-fetch tool
@@ -260,16 +278,21 @@ class AgenticRag:
     async def stream(self, query: str, user_id: str, thread_id: str | None = None):
         """Run the graph and yield UI events as it progresses (async generator).
 
-        Same work as `ask()`, reported incrementally instead of in one reply. Events:
+        Same work as `ask()`, reported incrementally instead of in one reply. Four
+        event types, matching the `StreamEvent` union in web/lib/api.ts:
 
-            {"type": "step",  "text": "Graded documents (3 relevant)"}
+            {"type": "step_end", "id": …, "node": …, "phase": …, "label": …,
+             "status": …, "detail": …, "items": […], "duration_ms": …}
             {"type": "token", "text": "Multi-head "}
-            {"type": "done",  ...}   # the AgenticAskResponse fields, always last
+            {"type": "final", "answer": …, "sources": […], …}   # always last
+            {"type": "error", "message": …}                     # emitted by the route
 
-        Tokens come only from generate_answer_node's LLM. If that node never streamed
-        — an out-of-scope refusal, or the retrieval fallback, neither of which calls an
-        LLM — the finished text is emitted as one `token` event before `done`, so a
-        client can always just concatenate tokens.
+        No `step_start`: "updates" reports a node when it finishes, so steps arrive
+        already complete.
+
+        Tokens come only from generate_answer_node. The paths with no LLM call (the
+        refusal, the retrieval fallback) emit the whole text as one `token` instead,
+        so a client can always just concatenate tokens.
 
         :param user_id:   Authenticated caller's id. Required for the same reason as in
                           ask(): it namespaces the checkpoint thread.
@@ -290,6 +313,9 @@ class AgenticRag:
         # `messages`, which LangGraph appends to via the same reducer the graph uses.
         final: dict = dict(state_input)
         streamed_tokens = False
+        seq = 0
+        # Nodes run one at a time, so time since the last boundary is this node's duration.
+        last_tick = time.perf_counter()
 
         async for mode, chunk in self.graph.astream(
             state_input,
@@ -299,9 +325,13 @@ class AgenticRag:
         ):
             if mode == "messages":
                 message_chunk, metadata = chunk
-                # Every LLM in the graph streams through here — the guardrail, the
-                # grader, the rewriter. Only the final answer belongs in the UI.
+                # Every LLM in the graph streams through here — the scope classifier,
+                # the grader, the rewriter. Only the final answer belongs in the UI.
                 if metadata.get("langgraph_node") != "generate_answer_node":
+                    continue
+                # This feed carries both per-token AIMessageChunks and the finished
+                # AIMessage the node returns. Taking both would send the answer twice.
+                if not isinstance(message_chunk, AIMessageChunk):
                     continue
                 text = getattr(message_chunk, "content", "")
                 if isinstance(text, str) and text:
@@ -316,8 +346,15 @@ class AgenticRag:
                             final["messages"] = add_messages(final["messages"], value)
                         else:
                             final[key] = value
-                    for text in self._step_texts(node_name, update):
-                        yield {"type": "step", "text": text}
+
+                    now = time.perf_counter()
+                    duration_ms = int((now - last_tick) * 1000)
+                    last_tick = now
+
+                    for event in self._step_events(node_name, update, duration_ms):
+                        seq += 1
+                        event["id"] = f"{node_name}-{seq}"
+                        yield event
 
         answer = self._extract_answer(final)
         if not streamed_tokens:
@@ -325,51 +362,168 @@ class AgenticRag:
 
         sources_detailed = self._extract_sources(final)
         yield {
-            "type": "done",
+            "type": "final",
             "query": query,
             "answer": answer,
-            "sources": [s["url"] for s in sources_detailed if isinstance(s, dict) and s.get("url")],
-            "sources_detailed": sources_detailed,
+            # Rich objects, unlike /agentic_ask where `sources` is the flat URLs.
+            "sources": sources_detailed,
             "reasoning_steps": self._extract_reasoning_steps(final),
             "chunks_used": len(sources_detailed),
             "retrieval_attempts": final.get("retrieval_attempts", 0),
             "search_mode": "agentic",
         }
 
-    @staticmethod
-    def _step_texts(node_name: str, update: dict) -> list[str]:
-        """Readable step lines for one finished node.
+    def _step_events(self, node_name: str, update: dict, duration_ms: int) -> list[dict[str, Any]]:
+        """Build the trace-rail events for one finished node.
 
-        Wording mirrors _extract_reasoning_steps, so the live trace and the final
-        `reasoning_steps` in the response don't describe the same run differently.
+        A list because one node can report two things (scope_and_route: its score and
+        its routing choice). `id` is added by the caller, which owns the counter.
+        Labels mirror _extract_reasoning_steps so the live trace and the final
+        `reasoning_steps` describe a run the same way.
         """
+
+        def step(label: str, status: str = "success", **extra: Any) -> dict[str, Any]:
+            return {
+                "type": "step_end",
+                "node": node_name,
+                "phase": NODE_PHASES.get(node_name, "other"),
+                "label": label,
+                "status": status,
+                "duration_ms": duration_ms,
+                **extra,
+            }
+
+        if node_name == "condense_followup_node":
+            # Returns {} unless it actually rewrote a follow-up.
+            if not update.get("messages"):
+                return []
+            return [step("Rewrote the follow-up as a standalone question", "info")]
+
         if node_name == "scope_and_route_node":
-            lines = []
-            if update.get("guardrail_result"):
-                lines.append(f"Validated query scope (score: {update['guardrail_result'].score}/100)")
-            if update.get("tool_selection") == "fetch_live_papers":
-                lines.append("Chose to search arXiv for new papers")
-            elif update.get("tool_selection"):
-                lines.append("Chose to search the local paper corpus")
-            return lines
+            events = []
+            guardrail = update.get("guardrail_result")
+            if guardrail:
+                in_scope = guardrail.score >= self.graph_config.guardrail_threshold
+                events.append(
+                    step(
+                        f"Validated query scope (score: {guardrail.score}/100)",
+                        "success" if in_scope else "warning",
+                        detail=guardrail.reason,
+                    )
+                )
+            # Only report a tool choice for a query that passed the threshold.
+            if update.get("tool_selection") and guardrail and guardrail.score >= self.graph_config.guardrail_threshold:
+                live = update["tool_selection"] == "fetch_live_papers"
+                events.append(
+                    {
+                        **step(
+                            "Chose to search arXiv for new papers" if live else "Chose to search the local paper corpus",
+                            "info",
+                        ),
+                        "phase": "route",
+                        "duration_ms": 0,  # the LLM call is billed to the step above
+                    }
+                )
+            return events
+
+        if node_name == "out_of_scope_node":
+            return [step("Declined — outside the scope of the paper corpus", "info")]
+
         if node_name == "translate_query_node":
-            return [f"Built an arXiv query: {update['arxiv_search_query']}"] if update.get("arxiv_search_query") else []
+            arxiv_query = update.get("arxiv_search_query")
+            if not arxiv_query:
+                return []
+            return [
+                step(
+                    "Built an arXiv query",
+                    "info",
+                    detail=update.get("live_fetch_topic_label") or None,
+                    items=[{"kind": "query", "text": arxiv_query}],
+                )
+            ]
+
+        if node_name == "tool_retrieve":
+            return self._tool_step(update, step)
+
         if node_name == "live_fetch_summary_node":
-            return list(update.get("live_fetch_log", []))
+            return [step(line, "info") for line in update.get("live_fetch_log", [])]
+
         if node_name == "retrieve_node":
-            if update.get("retrieval_attempts"):
-                return [f"Retrieved documents ({update['retrieval_attempts']} attempt(s))"]
-            return ["No relevant papers found — returned a fallback message"]
+            attempts = update.get("retrieval_attempts")
+            if attempts:
+                return [step(f"Retrieved documents ({attempts} attempt(s))")]
+            # No counter means the attempt cap was hit and the fallback message was written.
+            return [step("No relevant papers found — returned a fallback message", "warning")]
+
         if node_name == "grade_document_node":
             grading = update.get("grading_results", [])
-            return [f"Graded documents ({sum(1 for g in grading if g.is_relevant)} relevant)"]
+            relevant = sum(1 for g in grading if g.is_relevant)
+            sources = update.get("relevant_sources") or []
+            return [
+                step(
+                    f"Graded documents ({relevant} relevant)",
+                    "success" if relevant else "warning",
+                    detail=grading[0].reasoning if grading else None,
+                    items=[
+                        {
+                            "kind": "chunk",
+                            "title": s.title,
+                            "arxiv_id": s.arxiv_id,
+                            "relevance_score": s.relevance_score,
+                        }
+                        for s in sources
+                    ],
+                )
+            ]
+
         if node_name == "rewrite_query_node":
-            return ["Rewrote the query for better results"]
-        if node_name == "out_of_scope_node":
-            return ["Declined — outside the scope of the paper corpus"]
+            rewritten = update.get("rewritten_query")
+            return [
+                step(
+                    "Rewrote the query for better results",
+                    "info",
+                    items=[{"kind": "query", "text": rewritten}] if rewritten else None,
+                )
+            ]
+
         if node_name == "generate_answer_node":
-            return ["Generated answer from context"]
+            return [step("Generated answer from context")]
+
         return []
+
+    @staticmethod
+    def _tool_step(update: dict, step) -> list[dict[str, Any]]:
+        """Step for the shared ToolNode — which tool ran is only on the ToolMessage."""
+        messages = update.get("messages") or []
+        tool_msg = next((m for m in messages if isinstance(m, ToolMessage)), None)
+        if tool_msg is None:
+            return []
+
+        if getattr(tool_msg, "name", "") == "fetch_live_papers":
+            # The counts arrive with live_fetch_summary_node's log lines.
+            return [step("Fetched papers from arXiv", "info")]
+
+        docs = getattr(tool_msg, "artifact", None) or []
+        # One Document per chunk; group them by paper.
+        papers: dict[str, dict[str, Any]] = {}
+        for doc in docs:
+            meta = getattr(doc, "metadata", {}) or {}
+            arxiv_id = meta.get("arxiv_id", "")
+            entry = papers.setdefault(
+                arxiv_id,
+                {
+                    "kind": "paper",
+                    "title": meta.get("title", ""),
+                    "arxiv_id": arxiv_id,
+                    "score": meta.get("score", 0.0),
+                    "chunks": 0,
+                },
+            )
+            entry["chunks"] += 1
+            entry["score"] = max(entry["score"], meta.get("score", 0.0))
+
+        label = f"Searched the corpus ({len(docs)} chunks from {len(papers)} papers)"
+        return [step(label, "success" if docs else "warning", items=list(papers.values()))]
 
     @staticmethod
     def _extract_answer(result: dict) -> str:

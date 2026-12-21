@@ -32,7 +32,14 @@ async def ainvoke_generate_answer(
 
     prompt = GENERATE_ANSWER_PROMPT.format(context=context, question=question)
 
-    llm = ChatOpenAI(model=graph_config.model, temperature=graph_config.temperature)
+    # streaming=True is what lets AgenticRag.stream() emit tokens; same result either way.
+    # stream_usage=True keeps the token counts a streamed response otherwise omits.
+    llm = ChatOpenAI(
+        model=graph_config.model,
+        temperature=graph_config.temperature,
+        streaming=True,
+        stream_usage=True,
+    )
     response = await llm.ainvoke(prompt)
 
     answer = response.content if hasattr(response, "content") else str(response)
