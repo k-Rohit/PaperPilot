@@ -1,4 +1,3 @@
-from typing import Literal
 
 from dotenv import load_dotenv
 from langchain_openai import ChatOpenAI
@@ -27,10 +26,3 @@ async def score_user_query(
 
     response = await scorer_llm.ainvoke(prompt)
     return {"guardrail_result": response}
-
-
-def route(state: AgentState, runtime: Runtime[Context]) -> Literal["continue", "out_of_scope"]:
-    """Route based on the guardrail score."""
-    threshold = runtime.context.graph_config.guardrail_threshold
-    score = state["guardrail_result"].score
-    return "continue" if score >= threshold else "out_of_scope"

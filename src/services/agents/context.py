@@ -7,7 +7,6 @@ importing module-level globals. Makes testing easy — inject fake clients.
 from pydantic import BaseModel, ConfigDict
 
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
-from src.services.openai_ import OpenAIClient
 from src.services.pinecone_.client import PineconeClient
 
 from .config import GraphConfig
@@ -16,10 +15,10 @@ from .config import GraphConfig
 class Context(BaseModel):
     """The dependencies + config every node needs at runtime."""
 
-    # Services (clients built once at app startup)
+    # Services (clients built once at app startup). No LLM client: every node that
+    # calls one builds its own ChatOpenAI, for with_structured_output and streaming.
     pinecone_client: PineconeClient
     embeddings_client: OpenAIEmbeddingsClient
-    openai_client: OpenAIClient
 
     # Config (tunables — top_k, temperature, threshold, …)
     graph_config: GraphConfig

@@ -56,19 +56,6 @@ class RAGPromptBuilder:
 
         return prompt
 
-    def create_structured_prompt(self, query: str, chunks: list[dict[str, Any]]) -> dict[str, Any]:
-        """Create a prompt with structured output format for OpenAI.
-
-        :param query: User's question
-        :param chunks: List of retrieved chunks
-        :returns: Dict with prompt text and JSON schema for OpenAI structured output
-        """
-        prompt_text = self.create_rag_prompt(query, chunks)
-        return {
-            "prompt": prompt_text,
-            "format": RAGResponse.model_json_schema(),
-        }
-
 
 class ResponseParser:
     """Parser for LLM responses."""

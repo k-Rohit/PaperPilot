@@ -11,7 +11,6 @@ from src.services.agents.agentic_rag import AgenticRag
 from src.services.agents.config import GraphConfig
 from src.services.agents.context import Context
 from src.services.embeddings.factory import make_openai_embeddings_client
-from src.services.openai_.factory import make_openai_client
 from src.services.pinecone_.factory import make_pinecone_client
 
 
@@ -54,7 +53,6 @@ def make_eval_agent() -> AgenticRag:
     return AgenticRag(
         pinecone=make_pinecone_client(),
         openaiembeddings=make_openai_embeddings_client(),
-        openai_=make_openai_client(),
         graph_config=GraphConfig(),
         checkpointer=None,
         metadata_fetcher=NoOpMetadataFetcher(),
@@ -87,7 +85,6 @@ async def run_case(query: str) -> dict:
     runtime_context = Context(
         pinecone_client=agent.pinecone,
         embeddings_client=agent.openaiembeddings,
-        openai_client=agent.openai_,
         graph_config=agent.graph_config,
     )
     return await agent.graph.ainvoke(state_input, context=runtime_context)

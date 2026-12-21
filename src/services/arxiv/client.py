@@ -214,43 +214,6 @@ class ArxivClient:
             logger.error(f"Failed to fetch papers from arXiv: {e}")
             raise ArxivAPIException(f"Unexpected error fetching papers from arXiv: {e}")
 
-    async def fetch_paper_by_id(self, arxiv_id: str) -> ArxivPaper | None:
-        """
-        Fetch a specific paper by its arXiv ID.
-
-        Args:
-            arxiv_id: arXiv paper ID (e.g., "2507.17748v1" or "2507.17748")
-
-        Returns:
-            ArxivPaper object or None if not found
-        """
-        # clean the arxiv id
-        clean_id = arxiv_id.split("v")[0] if "v" in arxiv_id else arxiv_id
-        params = {"id_list": clean_id, "max_results": 1}
-        safe = ":+[]*"  # Don't ecode these characters, these are needed for query
-        url = f"{self.base_url}?{urlencode(params, safe=safe, quote_via=quote)}"
-
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(url=url)
-                response.raise_for_status()
-                xml_data = response.text
-            papers = self._parse_response(xml_data)
-
-            if papers:
-                return papers[0]
-            logger.warning(f"Paper {arxiv_id} not found")
-            return None
-        except httpx.TimeoutException as e:
-            logger.error(f"arXiv API timeout for paper {arxiv_id}: {e}")
-            raise ArxivAPITimeoutError(f"arXiv API request timed out for paper {arxiv_id}: {e}")
-        except httpx.HTTPStatusError as e:
-            logger.error(f"arXiv API HTTP error for paper {arxiv_id}: {e}")
-            raise ArxivAPIException(f"arXiv API returned error {e.response.status_code} for paper {arxiv_id}: {e}")
-        except Exception as e:
-            logger.error(f"Failed to fetch paper {arxiv_id} from arXiv: {e}")
-            raise ArxivAPIException(f"Unexpected error fetching paper {arxiv_id} from arXiv: {e}")
-
     def _parse_response(self, xml_data: str) -> list[ArxivPaper]:
 
         try:

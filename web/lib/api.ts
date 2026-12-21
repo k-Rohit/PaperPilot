@@ -196,35 +196,87 @@ export function agenticAsk(query: string, threadId: string, signal?: AbortSignal
   });
 }
 
-/* ── Endpoints the backend doesn't serve yet ────────────────────────── */
+/* ── Streaming agent run (SSE) ──────────────────────────────────────── */
 
 /**
- * Streaming agent run over SSE.
+ * One event from POST /agentic_ask/stream, built in AgenticRag._step_events.
  *
- * The /agentic_ask/stream endpoint lives on the nextjs-research-ui branch and
- * hasn't been merged, so this throws ApiError(404) — which is exactly what
- * ChatApp catches to fall back to agenticAsk(). Once the endpoint exists,
- * replace the throw with the reader below; the event shapes already match.
+ * `step_start` is never sent: LangGraph reports a node when it finishes, so steps
+ * arrive already complete. The variant stays for a future `tasks` stream mode.
  */
 export type StreamEvent =
   | { type: "step_start"; id: string; node: string; phase: Phase; label: string }
   | { type: "step_end"; id: string; node: string; phase: Phase; label: string; status: AgentStep["status"]; detail?: string; items?: StepItem[]; duration_ms?: number }
   | { type: "token"; text: string }
-  | { type: "final"; answer: string; sources: Source[] }
+  | { type: "final"; answer: string; sources: Source[]; reasoning_steps?: string[]; chunks_used?: number; retrieval_attempts?: number }
   | { type: "error"; message: string };
 
+/**
+ * Run the agent and report progress as it happens.
+ *
+ * Not EventSource — that only does GET, and this is a POST with the query and the
+ * bearer token. Throws ApiError on a failed request, so ChatApp's 404 fallback to
+ * agenticAsk() still works against an older backend.
+ */
 export async function streamAgent(
   query: string,
   threadId: string,
   onEvent: (ev: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  void query;
-  void threadId;
-  void onEvent;
-  void signal;
-  throw new ApiError(404, "Streaming endpoint not available.");
+  const headers = new Headers({ Accept: "text/event-stream", "Content-Type": "application/json" });
+  const jwt = getToken();
+  if (jwt) headers.set("Authorization", `Bearer ${jwt}`);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API}/agentic_ask/stream`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query, thread_id: threadId }),
+      signal,
+    });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError(0, "Cannot reach the API. Is it running?");
+  }
+
+  if (!res.ok) throw await toApiError(res);
+  if (!res.body) throw new ApiError(0, "The server sent no response body.");
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      // {stream: true} keeps a multi-byte character split across two packets intact.
+      buffer += decoder.decode(value, { stream: true });
+
+      const parts = buffer.split("\n\n");
+      // A read can end mid-frame, so hold the tail back for the next one.
+      buffer = parts.pop() ?? "";
+
+      for (const part of parts) {
+        const line = part.trim();
+        if (!line.startsWith("data:")) continue;
+        try {
+          onEvent(JSON.parse(line.slice(5).trim()) as StreamEvent);
+        } catch {
+          console.warn("Skipped an unparseable SSE frame");
+        }
+      }
+    }
+  } finally {
+    // Releases the connection when the caller aborts mid-answer.
+    reader.cancel().catch(() => {});
+  }
 }
+
+/* ── Endpoints the backend doesn't serve yet ────────────────────────── */
 
 /** Needs src/routers/papers.py, which isn't merged yet. */
 export function listPapers(

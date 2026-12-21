@@ -231,3 +231,6 @@ arxiv_pdfs/
 # Local-only docs (not committed) — README.md and CLAUDE.md stay at root and
 # tracked; everything else lives here.
 docs/
+
+# Local-only learning notebooks (already excluded from ruff in pyproject.toml)
+notebooks/
