@@ -38,7 +38,7 @@ Python tooling is **`uv`**, Python `>=3.12,<3.13`.
 
 ```
 uv sync                                   # install deps
-make api                                  # uvicorn with reload → http://localhost:8000 (chat UI at /, docs at /docs)
+make api                                  # uvicorn with reload → http://localhost:8000 (docs at /docs; UI is web/, run separately)
 make start / make stop                    # API in Docker (no local infra: Postgres = Supabase, Pinecone = hosted)
 
 uv run ruff check src evals scripts tests # lint (I, F, E, W, B, RET, SIM, UP)
@@ -49,7 +49,8 @@ uv run python -m scripts.ingest_papers           # daily ingestion (same as the 
 uv run python -m scripts.reindex_from_postgres   # rebuild Pinecone from Postgres
 ```
 
-`make test/lint/format/setup/clean` are in `.PHONY` but not implemented.
+Implemented targets: `start stop status logs health api`. (`help` is declared in `.PHONY` with no
+target; `logs` is the reverse.)
 
 ### Evals, tracking, regression gate
 

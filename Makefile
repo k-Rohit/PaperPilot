@@ -1,4 +1,4 @@
-.PHONY: help start stop restart status logs health setup format lint test test-cov clean api
+.PHONY: help start stop status health api
 
 start:
 	docker compose up --build -d

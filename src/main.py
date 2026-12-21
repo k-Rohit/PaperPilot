@@ -12,8 +12,6 @@ from contextlib import asynccontextmanager
 import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 from src.config import get_settings
@@ -98,20 +96,6 @@ app.include_router(ping.router, prefix="/api/v1")
 app.include_router(ask.router, prefix="/api/v1")
 app.include_router(agentic_ask.router, prefix="/api/v1")
 app.include_router(papers.router, prefix="/api/v1")
-
-
-# Chat UI. index.html is served at the root; its stylesheet and script are served
-# from /static. Without this mount, only a single self-contained HTML file could be
-# served — any second asset would 404.
-_STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
-_UI_PATH = os.path.join(_STATIC_DIR, "index.html")
-
-app.mount("/static", StaticFiles(directory=_STATIC_DIR), name="static")
-
-
-@app.get("/", include_in_schema=False)
-async def chat_ui() -> FileResponse:
-    return FileResponse(_UI_PATH)
 
 
 if __name__ == "__main__":
