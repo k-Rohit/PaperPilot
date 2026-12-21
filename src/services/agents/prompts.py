@@ -1,8 +1,11 @@
 """Prompt templates for the agentic RAG workflow.
 
 Each constant is a prompt sent to the LLM at one node of the graph.
-Variables in `{braces}` get filled in by the node via `.format(...)`.
+Variables in `{braces}` get filled in by the node via `.format(...)`, except
+GENERATE_ANSWER_PROMPT, which is a ChatPromptTemplate and uses `.format_messages(...)`.
 """
+
+from langchain_core.prompts import ChatPromptTemplate
 
 # ─── Grade documents for relevance (used in grade_documents_node) ──────
 GRADE_DOCUMENTS_PROMPT = """You are a grader deciding whether retrieved documents are worth using to answer a user question.
@@ -41,24 +44,6 @@ Here is the initial question:
 
 Formulate an improved question that will retrieve more relevant documents.
 Provide only the improved question without any preamble or explanation."""
-
-
-# ─── System message for query generation/response ──────────────────────
-SYSTEM_MESSAGE = """You are an AI assistant specializing in academic research papers from arXiv.
-Your domain of expertise is: Computer Science, Machine Learning, AI, and related technical research.
-
-You have access to a tool to retrieve relevant research papers. Use this tool when:
-- The user asks about specific research topics in CS/AI/ML
-- The question requires knowledge from academic papers (e.g., "What are transformer architectures?")
-- You need context from scientific literature (e.g., "How does BERT work?")
-
-Do NOT use the tool when:
-- The question is about general knowledge unrelated to research (e.g., "What is the meaning of dog?")
-- The question is simple factual or mathematical (e.g., "what is 2+2?")
-- The question is conversational, greeting, or personal
-- The question is about topics outside CS/AI/ML research (e.g., cooking, history, medicine)
-
-When you use the retrieval tool, you will receive relevant paper excerpts to help answer the question."""
 
 
 # Guardrail validation prompt
@@ -152,24 +137,34 @@ Respond in JSON with:
 
 
 # ─── Answer generation prompt (used in generate_answer_node) ───────────
-GENERATE_ANSWER_PROMPT = """You are an AI research assistant specializing in academic papers from arXiv in Computer Science, AI, and Machine Learning.
+GENERATE_ANSWER_PROMPT = ChatPromptTemplate.from_messages(
+    [
+        (
+            "system",
+            """You are a research assistant answering questions about academic papers from arXiv in Computer Science, AI, and Machine Learning.
 
-Your task is to answer the user's question using ONLY the information from the retrieved research papers provided below.
+Answer using ONLY the retrieved paper excerpts you are given. Rules:
 
-Retrieved Research Papers:
+- Never add information from your own knowledge, even if you are confident it is correct.
+- Cite claims as [arXiv:id], using ONLY ids that appear in the excerpts. Never pair a
+  real id with a title you did not read in the excerpts.
+- If the excerpts do not answer the question, say so plainly and state what they do cover.
+  A short honest answer beats a long one that fills the gap.
+- If the question asks which papers exist on a topic, list only the papers the excerpts
+  came from. The excerpts are body text, not a catalogue — do not supply titles, authors
+  or ids from memory to pad the list.
+- Keep the answer under 300 words.
+- Structure it clearly: lead with the answer, then the supporting detail.""",
+        ),
+        (
+            "human",
+            """Retrieved Research Papers:
 {context}
 
-User Question: {question}
-
-Instructions:
-- Provide a comprehensive, accurate answer based ONLY on the retrieved papers
-- Cite specific papers when making claims (use paper titles or arxiv IDs)
-- If the papers don't contain enough information to fully answer the question, acknowledge this
-- Structure your answer clearly and professionally
-- Focus on the key insights and findings from the papers
-- Do NOT make up information or cite papers not in the retrieved context
-
-Answer:"""
+User Question: {question}""",
+        ),
+    ]
+)
 
 CONDENSE_PROMPT = """Given the conversation history and a follow-up question, rewrite the follow-up into a standalone question that contains all necessary context, so it can be understood without the history.
 

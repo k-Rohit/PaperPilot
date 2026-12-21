@@ -30,7 +30,9 @@ async def ainvoke_generate_answer(
     if not context:
         context = "No relevant documents found."
 
-    prompt = GENERATE_ANSWER_PROMPT.format(context=context, question=question)
+    # format_messages, not format: this template holds a system turn (the grounding
+    # rules) and a human turn (the context and question).
+    messages = GENERATE_ANSWER_PROMPT.format_messages(context=context, question=question)
 
     # streaming=True is what lets AgenticRag.stream() emit tokens; same result either way.
     # stream_usage=True keeps the token counts a streamed response otherwise omits.
@@ -40,7 +42,7 @@ async def ainvoke_generate_answer(
         streaming=True,
         stream_usage=True,
     )
-    response = await llm.ainvoke(prompt)
+    response = await llm.ainvoke(messages)
 
     answer = response.content if hasattr(response, "content") else str(response)
 
