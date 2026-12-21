@@ -2,6 +2,7 @@ import logging
 
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
@@ -212,8 +213,27 @@ class AgenticRag:
                 "isn't passing it through."
             )
 
-        # Initial state — every AgentState field explicitly set
-        state_input: AgentState = {
+        state_input = self._initial_state(query, user_id)
+        runtime_context = self._runtime_context()
+
+        logger.info(f"Invoking graph for user_id={user_id}")
+        config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
+        result = await self.graph.ainvoke(state_input, context=runtime_context, config=config)
+
+        return {
+            "query": query,
+            "answer": self._extract_answer(result),
+            "sources": self._extract_sources(result),
+            "reasoning_steps": self._extract_reasoning_steps(result),
+            "retrieval_attempts": result.get("retrieval_attempts", 0),
+            "grading_results": result.get("grading_results", []),
+        }
+
+    @staticmethod
+    def _initial_state(query: str, user_id: str) -> AgentState:
+        """Every AgentState field, explicitly set. Shared by ask() and stream() so the
+        two entry points can never drift into initialising different fields."""
+        return {
             "messages": [HumanMessage(content=query)],
             "retrieval_attempts": 0,
             "guardrail_result": None,
@@ -233,26 +253,128 @@ class AgenticRag:
             "live_fetch_log": [],
         }
 
-        # Runtime dependencies bundled for every node
-        runtime_context = Context(
+    def _runtime_context(self) -> Context:
+        """Runtime dependencies bundled for every node."""
+        return Context(
             pinecone_client=self.pinecone,
             embeddings_client=self.openaiembeddings,
             openai_client=self.openai_,
             graph_config=self.graph_config,
         )
 
-        logger.info(f"Invoking graph for user_id={user_id}")
-        config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
-        result = await self.graph.ainvoke(state_input, context=runtime_context, config=config)
+    async def stream(self, query: str, user_id: str, thread_id: str | None = None):
+        """Run the graph and yield UI events as it progresses (async generator).
 
-        return {
+        Same work as `ask()`, reported incrementally instead of in one reply. Events:
+
+            {"type": "step",  "text": "Graded documents (3 relevant)"}
+            {"type": "token", "text": "Multi-head "}
+            {"type": "done",  ...}   # the AgenticAskResponse fields, always last
+
+        Tokens come only from generate_answer_node's LLM. If that node never streamed
+        — an out-of-scope refusal, or the retrieval fallback, neither of which calls an
+        LLM — the finished text is emitted as one `token` event before `done`, so a
+        client can always just concatenate tokens.
+
+        :param user_id:   Authenticated caller's id. Required for the same reason as in
+                          ask(): it namespaces the checkpoint thread.
+        :raises ValueError: if query is empty, or thread_id is missing
+        """
+        if not query or not query.strip():
+            raise ValueError("Query cannot be empty")
+        if not thread_id:
+            raise ValueError("thread_id is required — the graph is checkpointed and needs a conversation id.")
+
+        state_input = self._initial_state(query, user_id)
+        runtime_context = self._runtime_context()
+        config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
+        logger.info(f"Streaming graph for user_id={user_id}")
+
+        # The accumulated final state. astream gives per-node updates rather than the
+        # finished state, so rebuild it here: node updates overwrite their keys, except
+        # `messages`, which LangGraph appends to via the same reducer the graph uses.
+        final: dict = dict(state_input)
+        streamed_tokens = False
+
+        async for mode, chunk in self.graph.astream(
+            state_input,
+            context=runtime_context,
+            config=config,
+            stream_mode=["updates", "messages"],
+        ):
+            if mode == "messages":
+                message_chunk, metadata = chunk
+                # Every LLM in the graph streams through here — the guardrail, the
+                # grader, the rewriter. Only the final answer belongs in the UI.
+                if metadata.get("langgraph_node") != "generate_answer_node":
+                    continue
+                text = getattr(message_chunk, "content", "")
+                if isinstance(text, str) and text:
+                    streamed_tokens = True
+                    yield {"type": "token", "text": text}
+            elif mode == "updates":
+                for node_name, update in chunk.items():
+                    if not isinstance(update, dict):
+                        continue
+                    for key, value in update.items():
+                        if key == "messages":
+                            final["messages"] = add_messages(final["messages"], value)
+                        else:
+                            final[key] = value
+                    for text in self._step_texts(node_name, update):
+                        yield {"type": "step", "text": text}
+
+        answer = self._extract_answer(final)
+        if not streamed_tokens:
+            yield {"type": "token", "text": answer}
+
+        sources_detailed = self._extract_sources(final)
+        yield {
+            "type": "done",
             "query": query,
-            "answer": self._extract_answer(result),
-            "sources": self._extract_sources(result),
-            "reasoning_steps": self._extract_reasoning_steps(result),
-            "retrieval_attempts": result.get("retrieval_attempts", 0),
-            "grading_results": result.get("grading_results", []),
+            "answer": answer,
+            "sources": [s["url"] for s in sources_detailed if isinstance(s, dict) and s.get("url")],
+            "sources_detailed": sources_detailed,
+            "reasoning_steps": self._extract_reasoning_steps(final),
+            "chunks_used": len(sources_detailed),
+            "retrieval_attempts": final.get("retrieval_attempts", 0),
+            "search_mode": "agentic",
         }
+
+    @staticmethod
+    def _step_texts(node_name: str, update: dict) -> list[str]:
+        """Readable step lines for one finished node.
+
+        Wording mirrors _extract_reasoning_steps, so the live trace and the final
+        `reasoning_steps` in the response don't describe the same run differently.
+        """
+        if node_name == "scope_and_route_node":
+            lines = []
+            if update.get("guardrail_result"):
+                lines.append(f"Validated query scope (score: {update['guardrail_result'].score}/100)")
+            if update.get("tool_selection") == "fetch_live_papers":
+                lines.append("Chose to search arXiv for new papers")
+            elif update.get("tool_selection"):
+                lines.append("Chose to search the local paper corpus")
+            return lines
+        if node_name == "translate_query_node":
+            return [f"Built an arXiv query: {update['arxiv_search_query']}"] if update.get("arxiv_search_query") else []
+        if node_name == "live_fetch_summary_node":
+            return list(update.get("live_fetch_log", []))
+        if node_name == "retrieve_node":
+            if update.get("retrieval_attempts"):
+                return [f"Retrieved documents ({update['retrieval_attempts']} attempt(s))"]
+            return ["No relevant papers found — returned a fallback message"]
+        if node_name == "grade_document_node":
+            grading = update.get("grading_results", [])
+            return [f"Graded documents ({sum(1 for g in grading if g.is_relevant)} relevant)"]
+        if node_name == "rewrite_query_node":
+            return ["Rewrote the query for better results"]
+        if node_name == "out_of_scope_node":
+            return ["Declined — outside the scope of the paper corpus"]
+        if node_name == "generate_answer_node":
+            return ["Generated answer from context"]
+        return []
 
     @staticmethod
     def _extract_answer(result: dict) -> str:
