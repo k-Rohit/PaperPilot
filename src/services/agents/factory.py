@@ -8,7 +8,6 @@ from src.services.embeddings.factory import make_openai_embeddings_client
 from src.services.indexing.hybrid_indexer import HybridIndexingService
 from src.services.indexing.text_chunker import TextChunker
 from src.services.metadata_fetcher import make_metadata_fetcher
-from src.services.openai_.factory import make_openai_client
 from src.services.pdf_parser.factory import make_light_pdf_parser_service
 from src.services.pinecone_.factory import make_pinecone_client
 
@@ -20,7 +19,7 @@ from .config import GraphConfig
 def make_agentic_rag(checkpointer=None) -> AgenticRag:
     """Build and return the singleton AgenticRag service.
 
-    Wires all client dependencies (pinecone, embeddings, LLM) via their own
+    Wires all client dependencies (pinecone, embeddings) via their own
     factories, plus a default GraphConfig. Called once at app startup.
     """
     pinecone = make_pinecone_client()
@@ -38,7 +37,6 @@ def make_agentic_rag(checkpointer=None) -> AgenticRag:
     return AgenticRag(
         pinecone=pinecone,
         openaiembeddings=embeddings,
-        openai_=make_openai_client(),
         graph_config=GraphConfig(),
         checkpointer=checkpointer,
         metadata_fetcher=make_metadata_fetcher(

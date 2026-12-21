@@ -8,7 +8,6 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
 from src.services.indexing.hybrid_indexer import HybridIndexingService
 from src.services.metadata_fetcher import MetadataFetcher
-from src.services.openai_ import OpenAIClient
 from src.services.pinecone_.client import PineconeClient
 
 from .config import GraphConfig
@@ -44,7 +43,6 @@ class AgenticRag:
         self,
         pinecone: PineconeClient,
         openaiembeddings: OpenAIEmbeddingsClient,
-        openai_: OpenAIClient,
         graph_config: GraphConfig,
         checkpointer=None,
         metadata_fetcher: MetadataFetcher | None = None,
@@ -55,7 +53,6 @@ class AgenticRag:
 
         :param pinecone:              Client for document search
         :param openaiembeddings:        Client for embeddings
-        :param openai_:                 OpenAI client for generation
         :param graph_config:            Configuration for graph execution
         :param checkpointer:            LangGraph checkpointer for conversational memory
         :param metadata_fetcher:        Ingestion pipeline, used by the live-fetch tool
@@ -64,7 +61,6 @@ class AgenticRag:
         """
         self.pinecone = pinecone
         self.openaiembeddings = openaiembeddings
-        self.openai_ = openai_
         self.graph_config = graph_config
         self.checkpointer = checkpointer
         self.metadata_fetcher = metadata_fetcher
@@ -258,7 +254,6 @@ class AgenticRag:
         return Context(
             pinecone_client=self.pinecone,
             embeddings_client=self.openaiembeddings,
-            openai_client=self.openai_,
             graph_config=self.graph_config,
         )
 
