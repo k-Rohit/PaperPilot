@@ -51,10 +51,6 @@ async def scope_and_route(
     try:
         response: ScopeAndRoute = await classifier.ainvoke(prompt)
     except Exception as e:
-        # Fail closed on scope (score 0 → out_of_scope) rather than open. The old
-        # router defaulted to "retrieve" on error, but it only ran once the guardrail
-        # had already passed; here a failure means scope is unknown, and answering an
-        # unscreened query is the worse outcome.
         logger.error(f"scope_and_route failed, treating as out of scope: {e}")
         return {
             "guardrail_result": GuardrailScoring(score=0, reason=f"classifier error: {e}"),
