@@ -16,7 +16,6 @@ class GraphConfig(BaseModel):
     :param model: Default model to use for LLM calls (e.g., "llama3.2:1b")
     :param temperature: Temperature for LLM generation (0.0 = deterministic)
     :param top_k: Number of documents to retrieve from search
-    :param enable_tracing: Whether to enable Langfuse tracing
     :param live_fetch_max_results: Max papers to pull per live fetch (each costs a PDF download + parse)
     :param metadata: Additional runtime metadata for tracking and analytics
     :param settings: Application settings instance for environment and service config
