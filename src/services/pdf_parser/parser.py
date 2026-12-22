@@ -5,7 +5,6 @@ from typing import Literal
 from src.exceptions import PDFParsingException, PDFValidationError
 from src.schemas.pdf_parser.models import PdfContent
 
-from .docling_parser import DoclingParser
 from .pypdfium_parser import PyPdfiumParser
 
 logger = logging.getLogger(__name__)
@@ -29,6 +28,8 @@ class PDFParserService:
         :param do_table_structure: Docling only
         """
         if parser == "docling":
+            from .docling_parser import DoclingParser  # lazy: keeps docling out of the API image
+
             self.parser = DoclingParser(
                 max_pages=max_pages, max_file_size_mb=max_file_size_mb, do_ocr=do_ocr, do_table_structure=do_table_structure
             )

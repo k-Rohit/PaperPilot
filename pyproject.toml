@@ -17,20 +17,11 @@ dependencies = [
     "pydantic-settings>=2.8.1",
     "sqlalchemy>=2.0.0",
     "psycopg2-binary>=2.9.10",
-    "alembic>=1.13.3",
-    "requests>=2.32.3",
     "httpx>=0.28.1",
-    "docling>=2.43.0",
     "python-dateutil>=2.9.0.post0",
-    "sentence-transformers>=5.1.0",
-    "gradio>=4.0.0",
-    "langfuse>=3.0.0",
-    "python-telegram-bot>=21.0,<22.0",
     "langgraph>=0.2.0",
     "langchain>=0.3.0",
     "langchain-core>=0.3.0",
-    "langchain-community>=0.3.0",
-    "langchain-ollama>=0.3.0",
     "openai>=1.40.0",
     "langsmith>=0.8.4",
     "langchain-openai>=1.2.2",
@@ -46,14 +37,12 @@ readme = "README.md"
 dev = [
     "anyio[trio]>=4.9.0",
     "asgi-lifespan>=2.1.0",
-    "chromadb>=1.5.9",
     "dagshub>=0.7.3",
     "deepeval>=4.3.1",
     "jupyter>=1.1.1",
     "mlflow>=3.17.2",
     "mypy>=1.15.0",
     "notebook>=7.4.4",
-    "polyfactory>=2.21.0",
     "pre-commit>=4.2.0",
     "pytest>=8.3.5",
     "pytest-aiohttp>=1.1.0",
@@ -61,12 +50,19 @@ dev = [
     "pytest-env>=1.1.5",
     "pytest-mock>=3.14.0",
     "ruff>=0.11.5",
-    "testcontainers>=4.10.0",
     "types-sqlalchemy>=1.4.53.38",
 ]
 viz = [
     "grandalf>=0.8",
 ]
+# Ingestion-only: Docling pulls torch/transformers (~470MB). API never uses it (pypdfium only).
+ingest = [
+    "docling>=2.43.0",
+]
+
+[tool.uv]
+# Install ingest locally by default; the API image opts out with --no-group ingest.
+default-groups = ["dev", "ingest"]
 
 [tool.ruff]
 line-length = 130

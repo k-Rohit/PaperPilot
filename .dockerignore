@@ -1,0 +1,39 @@
+# Build context trimming. The image only takes pyproject.toml, uv.lock,
+# README.md and src/ (see Dockerfile), so everything else is dead weight —
+# and keeping .env out of the context prevents leaking secrets to the daemon.
+
+# Secrets — never send these to the build
+.env
+.env.*
+!.env.example
+
+# The frontend builds and deploys separately (Vercel)
+web/
+
+# Local-only / not needed in the image
+docs/
+notebooks/
+assets/
+tests/
+evals/
+scripts/
+data/
+
+# VCS, CI, tooling
+.git/
+.github/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Python artifacts
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

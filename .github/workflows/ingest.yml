@@ -22,10 +22,10 @@ jobs:
                 key: docling-models-v1
             
             - name: Install dependencies
-              run: uv sync --frozen --no-dev
+              run: uv sync --frozen --no-dev --group ingest
 
             - name: Ingest papers
-              run: uv run --no-dev python -m scripts.ingest_papers
+              run: uv run --no-dev --group ingest python -m scripts.ingest_papers
               env:
                 PYTHONUNBUFFERED: "1"
                 OPENAI_API_KEY: ${{secrets.OPENAI_API_KEY}}
