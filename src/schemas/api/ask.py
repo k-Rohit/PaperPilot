@@ -22,8 +22,8 @@ class AskRequest(BaseModel):
     )
     thread_id: str | None = Field(
         None,
-        description="Client-generated conversation id. Stamped as session_id on the "
-        "LangSmith trace so all turns of one chat group into a single Thread.",
+        description="Client-generated conversation id. Groups all turns of one chat "
+        "into a single thread (used for checkpointing and analytics).",
     )
 
     model_config = ConfigDict(

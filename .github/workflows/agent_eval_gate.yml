@@ -37,7 +37,6 @@ jobs:
               env:
                 OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
                 PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
-                LANGCHAIN_TRACING_V2: "false"
                 DEEPEVAL_TELEMETRY_OPT_OUT: "YES"
 
             - name: Agent regression and promotion tests

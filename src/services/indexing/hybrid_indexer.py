@@ -2,8 +2,6 @@
 
 import logging
 
-from langsmith import traceable
-
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
 from src.services.pinecone_.client import PineconeClient
 
@@ -32,7 +30,6 @@ class HybridIndexingService:
         self.pinecone_client = pinecone_client
         logger.info("Hybrid indexing service initialized")
 
-    @traceable(name="index_paper")
     async def index_paper(self, paper_data: dict) -> dict[str, int]:
         """Index a single paper with chunking and embeddings."""
         arxiv_id = paper_data.get("arxiv_id")
@@ -106,7 +103,6 @@ class HybridIndexingService:
             logger.error(f"Error indexing paper {arxiv_id}: {e}")
             return {"chunks_created": 0, "chunks_indexed": 0, "embeddings_generated": 0, "errors": 1}
 
-    @traceable(name="index_paper_batch")
     async def index_papers_batch(
         self,
         papers: list[dict],

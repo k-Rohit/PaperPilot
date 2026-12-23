@@ -1,8 +1,6 @@
 """Agentic RAG Q&A endpoint — LangGraph workflow with self-correction loop.
 
 Flow: guardrail → retrieve → grade → (rewrite loop OR generate) → END.
-Every LangGraph node + LLM call auto-traced in LangSmith when
-LANGCHAIN_TRACING_V2=true is set.
 """
 
 import json
@@ -11,8 +9,6 @@ from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from langsmith import traceable
-from langsmith.run_helpers import get_current_run_tree
 
 from src.dependencies import AgenticRagDep, CurrentUserDep, RateLimitDep
 from src.schemas.api.ask import AgenticAskResponse, AskRequest
@@ -23,17 +19,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["agentic-ask"])
 
 
-def _trace_inputs(inputs: dict) -> dict:
-    """Record only the request payload in LangSmith — the injected agent
-    isn't serializable and pollutes the trace inputs."""
-    req = inputs.get("request")
-    if req is not None and hasattr(req, "model_dump"):
-        return req.model_dump(exclude_none=True)
-    return {}
-
-
 @router.post("/agentic_ask", response_model=AgenticAskResponse)
-@traceable(name="agentic_ask_request", run_type="chain", process_inputs=_trace_inputs)
 async def agentic_ask(
     request: AskRequest, agent: AgenticRagDep, user: CurrentUserDep, _quota: RateLimitDep
 ) -> AgenticAskResponse:
@@ -48,11 +34,6 @@ async def agentic_ask(
     """
     # Query text is deliberately not logged — see the note in ask.py.
     logger.info(f"agentic_ask | user={user.id}")
-
-    run_tree = get_current_run_tree()
-    if run_tree and request.thread_id:
-        # session_id metadata is what LangSmith's Threads view groups runs by
-        run_tree.add_metadata({"session_id": request.thread_id})
 
     try:
         result = await agent.ask(query=request.query, thread_id=request.thread_id, user_id=user.id)
@@ -83,17 +64,12 @@ def _sse(event: dict) -> str:
     return f"data: {json.dumps(event, default=str)}\n\n"
 
 
-@traceable(name="agentic_ask_stream_request", run_type="chain", process_inputs=_trace_inputs)
 async def _stream_events(request: AskRequest, agent: AgenticRag, user_id: str) -> AsyncIterator[str]:
     """Relay the agent's events as SSE frames.
 
     The except has to be in here: the 200 OK is already sent, so a failure can only
     be reported as another event, never as an HTTP error.
     """
-    run_tree = get_current_run_tree()
-    if run_tree and request.thread_id:
-        run_tree.add_metadata({"session_id": request.thread_id})
-
     try:
         async for event in agent.stream(query=request.query, user_id=user_id, thread_id=request.thread_id):
             yield _sse(event)

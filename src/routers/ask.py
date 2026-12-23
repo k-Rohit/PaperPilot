@@ -3,8 +3,6 @@
 import logging
 
 from fastapi import APIRouter, HTTPException
-from langsmith import traceable
-from langsmith.run_helpers import get_current_run_tree
 
 from src.dependencies import CurrentUserDep, EmbeddingsDep, LLMDep, PineconeDep, RateLimitDep
 from src.schemas.api.ask import AskRequest, AskResponse
@@ -14,17 +12,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["ask"])
 
 
-def _trace_inputs(inputs: dict) -> dict:
-    """Record only the request payload in LangSmith — the injected DI clients
-    (pinecone, embedder, llm) aren't serializable and pollute the trace."""
-    req = inputs.get("request")
-    if req is not None and hasattr(req, "model_dump"):
-        return req.model_dump(exclude_none=True)
-    return {}
-
-
 @router.post("/ask", response_model=AskResponse)
-@traceable(name="ask_request", run_type="chain", process_inputs=_trace_inputs)
 async def ask(
     request: AskRequest,
     pinecone: PineconeDep,
@@ -40,11 +28,6 @@ async def ask(
     3. Build a prompt with chunks as context, call the LLM.
     4. Return the answer with its source URLs.
     """
-    run_tree = get_current_run_tree()
-    if run_tree and request.thread_id:
-        # session_id metadata is what LangSmith's Threads view groups runs by
-        run_tree.add_metadata({"session_id": request.thread_id})
-
     # 1. Embed the query
     try:
         query_embedding = await embedder.embed_text(request.query)
@@ -53,7 +36,7 @@ async def ask(
 
     # 2. Retrieve top-K chunks
     # Query text is deliberately not logged — a search history tied to a stable
-    # user id is a research-interest profile. It's in LangSmith, behind auth.
+    # user id is a research-interest profile.
     logger.info(f"ask | user={user.id} | retrieving top {request.top_k} chunks")
     hits = pinecone.search(query=request.query, query_embedding=query_embedding, top_k=request.top_k)
 

@@ -3,7 +3,6 @@
 import logging
 from typing import Any
 
-from langsmith import traceable
 from openai import AsyncOpenAI
 
 from src.config import OpenAIClientSettings
@@ -40,7 +39,6 @@ class OpenAIClient:
         )
         return response.choices[0].message.content.strip()
 
-    @traceable(name="generate_rag_response", run_type="llm")
     async def generate_rag_response(self, query: str, chunks: list[dict[str, Any]]) -> dict[str, Any]:
         """End-to-end RAG generation: build prompt → call LLM → parse response.
 

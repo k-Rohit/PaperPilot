@@ -31,5 +31,4 @@ jobs:
                 OPENAI_API_KEY: ${{secrets.OPENAI_API_KEY}}
                 PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
                 POSTGRES_DATABASE_URL: ${{ secrets.POSTGRES_DATABASE_URL }}
-                LANGCHAIN_TRACING_V2: "false"
 
