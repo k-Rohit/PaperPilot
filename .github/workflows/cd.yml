@@ -1,0 +1,7 @@
+name: "CI Pipeline"
+
+on:
+    workflow_dispatch
+
+jobs:
+    name: Deploy
