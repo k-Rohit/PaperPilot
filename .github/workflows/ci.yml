@@ -1,0 +1,38 @@
+name: CI
+
+# Run on every PR and every push to main (merges), before anything deploys.
+on:
+  pull_request: {}
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      # Clone the repo onto the runner so the steps below can see the code.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Install the uv package manager + Python 3.12.
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.12"
+
+      # Install deps from the lockfile; skip the heavy ingest group (docling/torch).
+      - name: Install dependencies
+        run: uv sync --frozen --no-group ingest
+
+      # Lint — advisory for now (pre-existing debt); drop continue-on-error to enforce.
+      - name: Lint (ruff)
+        continue-on-error: true
+        run: uv run ruff check src
+
+      # Hard syntax gate — byte-compiles every .py under src/, fails on any syntax error.
+      - name: Compile all source
+        run: uv run python -m compileall -q src
+
+      # Smoke test — the app must import cleanly (catches broken imports/wiring).
+      - name: Import smoke test
+        run: uv run python -c "import src.main"

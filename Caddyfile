@@ -1,0 +1,5 @@
+# Caddy serves this domain over HTTPS (auto-fetches a free Let's Encrypt cert)
+# and proxies every request to the api container on its internal port 8000.
+paperpilot-api.duckdns.org {
+	reverse_proxy api:8000
+}
