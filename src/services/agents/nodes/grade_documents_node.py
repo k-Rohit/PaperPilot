@@ -47,17 +47,25 @@ async def ainvoke_grade_retrieved_chunks(
 
     relevant_sources: list[SourceItem] = []
     if is_relevant:
+        # Retrieval returns chunks, so one paper can appear several times. Keep a
+        # single SourceItem per arxiv_id — the highest-scoring chunk — so the UI
+        # cites each paper once instead of listing duplicate cards.
+        by_paper: dict[str, SourceItem] = {}
         for doc in get_latest_tool_artifact(state["messages"]):
+            arxiv_id = doc.metadata.get("arxiv_id", "")
+            score = doc.metadata.get("score", 0.0)
+            existing = by_paper.get(arxiv_id)
+            if existing is not None and existing.relevance_score >= score:
+                continue
             authors = doc.metadata.get("authors", "")
-            relevant_sources.append(
-                SourceItem(
-                    arxiv_id=doc.metadata.get("arxiv_id", ""),
-                    title=doc.metadata.get("title", ""),
-                    authors=authors.split(", ") if authors else [],
-                    url=doc.metadata.get("source", ""),
-                    relevance_score=doc.metadata.get("score", 0.0),
-                )
+            by_paper[arxiv_id] = SourceItem(
+                arxiv_id=arxiv_id,
+                title=doc.metadata.get("title", ""),
+                authors=authors.split(", ") if authors else [],
+                url=doc.metadata.get("source", ""),
+                relevance_score=score,
             )
+        relevant_sources = sorted(by_paper.values(), key=lambda s: s.relevance_score, reverse=True)
 
     return {
         "routing_decision": route,

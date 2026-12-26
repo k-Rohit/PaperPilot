@@ -14,11 +14,15 @@ import { relTime, seconds } from "@/lib/format";
 
 type AssistantMsg = Extract<ChatMessage, { role: "assistant" }>;
 
+// Verified against the live corpus (2026-12-26): each returns a solid, cited
+// answer. Kept to single-concept "what/how" questions — comparisons and
+// canonical "what is LoRA/RAG" questions retrieve poorly until landmark papers
+// are seeded.
 const SUGGESTIONS = [
-  { title: "Explain a method", prompt: "How does LoRA reduce the cost of fine-tuning large language models?" },
-  { title: "Compare approaches", prompt: "Compare retrieval-augmented generation with long-context models for question answering." },
-  { title: "Find what's new", prompt: "Find recent papers on diffusion transformers for image generation." },
-  { title: "Survey a topic", prompt: "What are the main ways researchers evaluate LLM agents?" },
+  { title: "Explain a method", prompt: "What are mixture-of-experts models and why are they efficient?" },
+  { title: "Understand alignment", prompt: "How are large language models aligned with human preferences?" },
+  { title: "Survey a topic", prompt: "What techniques reduce hallucination in language models?" },
+  { title: "Dig into an idea", prompt: "How can a language model retrieve information without a separate retriever?" },
 ];
 
 /* ── Mode switch ───────────────────────────────────────────────────── */
