@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpenText, Database, GitBranch, Quote, RefreshCcw, ScanSearch, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpenText, Database, GitBranch, Quote, RefreshCcw, ScanSearch, ShieldCheck } from "lucide-react";
 import { Footer } from "@/components/Footer";
 import { LiveStats, RecentPapers } from "@/components/landing/LiveLibrary";
 import { Reveal } from "@/components/landing/Reveal";
@@ -29,11 +29,7 @@ export default function Home() {
             every frame, making the h1 drift up and down. */}
         <div className="relative mx-auto grid max-w-7xl items-start gap-14 px-5 pb-16 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
           <Reveal>
-            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted">
-              <Sparkles className="h-3.5 w-3.5 text-accent" />
-              Agentic RAG over arXiv CS &amp; AI papers
-            </span>
-            <h1 className="mt-6 font-serif text-[2.75rem] font-semibold leading-[1.08] tracking-tight text-ink sm:text-6xl">
+            <h1 className="font-serif text-[2.75rem] font-semibold leading-[1.08] tracking-tight text-ink sm:text-6xl">
               A research assistant that <em className="text-accent not-italic underline decoration-accent/30 decoration-4 underline-offset-[6px]">reads the papers</em> for you.
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">

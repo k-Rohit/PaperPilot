@@ -105,10 +105,12 @@ export function TraceDemo() {
 
         <div className="mb-3 ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-accent px-3.5 py-2 text-[13.5px] text-accent-ink">{QUESTION}</div>
 
-        {/* Reserved height: the script grows from 0 to 10 steps then resets, and
-            the two modes differ in length — without a floor the card pulses and
-            shoves the page below it. */}
-        <div className="min-h-[30rem]">
+        {/* Fixed height + overflow-hidden so the growing/resetting script never
+            changes the card's size and shoves the page below it. (min-height only
+            set a floor — on phones the narrower card wraps and grows past it.)
+            Taller on phones since content wraps more; bottom-anchored there so the
+            latest steps and the answer stay visible as older steps scroll off top. */}
+        <div className="flex h-[38rem] flex-col justify-end overflow-hidden sm:h-[30rem] sm:justify-start">
           {mode === "agent" ? (
             <AgentTrace steps={steps} running={running} elapsedMs={4200} />
           ) : (
