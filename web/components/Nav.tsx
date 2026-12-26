@@ -38,7 +38,7 @@ export function Nav() {
         <div className="flex items-center gap-3">
           <ApiStatus />
           <UserMenu />
-          <Link href="/chat" className="hidden md:inline-flex items-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink shadow-sm transition hover:opacity-90">
+          <Link href="/chat" className="hidden lg:inline-flex items-center gap-2 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink shadow-sm transition hover:opacity-90">
             <Sparkles className="h-4 w-4" />
             Ask a question
           </Link>

@@ -115,9 +115,9 @@ function Items({ items }: { items: StepItem[] }) {
         }
         const score = item.kind === "paper" ? item.score : item.relevance_score;
         return (
-          <motion.span key={i} variants={variants} className="inline-flex max-w-[22rem] items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-ink" title={item.title}>
+          <motion.span key={i} variants={variants} className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-ink sm:max-w-[22rem]" title={item.title}>
             <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
-            <span className="truncate">{item.title || item.arxiv_id}</span>
+            <span className="min-w-0 truncate">{item.title || item.arxiv_id}</span>
             {score > 0 && (
               <span className="flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-muted">
                 <span className="h-1 w-8 overflow-hidden rounded-full bg-line">

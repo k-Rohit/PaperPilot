@@ -28,7 +28,7 @@ export default function Home() {
             scripted steps appear, and centring re-centres the headline against it on
             every frame, making the h1 drift up and down. */}
         <div className="relative mx-auto grid max-w-7xl items-start gap-14 px-5 pb-16 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
-          <Reveal>
+          <Reveal className="min-w-0">
             <h1 className="font-serif text-[2.75rem] font-semibold leading-[1.08] tracking-tight text-ink sm:text-6xl">
               A research assistant that <em className="text-accent not-italic underline decoration-accent/30 decoration-4 underline-offset-[6px]">reads the papers</em> for you.
             </h1>
@@ -46,7 +46,7 @@ export default function Home() {
               </Link>
             </div>
           </Reveal>
-          <Reveal delay={0.15}>
+          <Reveal delay={0.15} className="min-w-0">
             <TraceDemo />
           </Reveal>
         </div>
