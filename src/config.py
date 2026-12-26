@@ -214,7 +214,13 @@ class Settings(BaseConfigSettings):
     pinecone_: PineconeSettings = Field(default_factory=PineconeSettings)
     # Browser origins allowed to call the API. The Next.js dev server runs on
     # :3000; add the deployed frontend's domain here before going live.
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"])
+    cors_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "https://paper-pilot-black.vercel.app",  # deployed Vercel frontend
+        ]
+    )
 
     auth: AuthSettings = Field(default_factory=AuthSettings)
     rate_limit: RateLimitSettings = Field(default_factory=RateLimitSettings)
