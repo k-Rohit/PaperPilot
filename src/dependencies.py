@@ -28,7 +28,6 @@ from src.services.auth.models import CurrentUser
 from src.services.auth.verifier import TokenVerifier
 from src.services.embeddings.openai_client import OpenAIEmbeddingsClient
 from src.services.openai_.client import OpenAIClient
-from src.services.pdf_parser.parser import PDFParserService
 from src.services.pinecone_.client import PineconeClient
 
 # ─── Settings
@@ -72,11 +71,6 @@ def get_pinecone_client(request: Request) -> PineconeClient:
 def get_arxiv_client(request: Request) -> ArxivClient:
     """Get the shared arXiv client."""
     return request.app.state.arxiv_client
-
-
-def get_pdf_parser(request: Request) -> PDFParserService:
-    """Get the shared PDF parser service."""
-    return request.app.state.pdf_parser
 
 
 def get_embeddings_service(request: Request) -> OpenAIEmbeddingsClient:
@@ -177,7 +171,6 @@ SettingsDep = Annotated[Settings, Depends(get_request_settings)]
 DatabaseDep = Annotated[BaseDatabase, Depends(get_database)]
 SessionDep = Annotated[Session, Depends(get_db_session)]
 ArxivDep = Annotated[ArxivClient, Depends(get_arxiv_client)]
-PDFParserDep = Annotated[PDFParserService, Depends(get_pdf_parser)]
 EmbeddingsDep = Annotated[OpenAIEmbeddingsClient, Depends(get_embeddings_service)]
 LLMDep = Annotated[OpenAIClient, Depends(get_llm_client)]
 AgenticRagDep = Annotated[AgenticRag, Depends(get_agentic_rag)]

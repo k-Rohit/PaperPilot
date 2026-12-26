@@ -1,21 +1,31 @@
 services:
-
   api:
-      build: .
-      container_name: rag-api
-      ports:
-        - "8000:8000"
-      healthcheck:
-        test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')\""]
-        interval: 30s
-        timeout: 10s
-        retries: 3
-        start_period: 40s
-      env_file:
-        - .env
-      networks:
-        - rag-network
+    image: 798299234247.dkr.ecr.ap-south-1.amazonaws.com/paperpilot-api:latest
+    restart: unless-stopped
+    env_file: .env          # your secrets, sitting next to this file ON THE BOX
+    expose:
+      - "8000"              # internal only — reachable by caddy, not the internet
 
-networks:
-  rag-network:
-    driver: bridge
+  frontend:
+    image: 798299234247.dkr.ecr.ap-south-1.amazonaws.com/paperpilot-frontend:latest
+    restart: unless-stopped
+    expose:
+      - "3000"              # internal only
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+      - frontend
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data     # persists TLS certs (don't lose these → rate limits)
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
