@@ -55,10 +55,13 @@ class MetadataFetcher:
         process_pdfs: bool = True,
         store_to_db: bool = True,
         db_session: Session | None = None,
+        arxiv_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         """
         Fetch papers from arXiv, process PDFs, and store to database.
 
+        :param arxiv_ids: when given, fetch these exact papers (seeding) instead
+            of the newest papers in the configured category
         :param max_results: Maximum papers to fetch
         :param from_date: Filter papers from this date (YYYYMMDD)
         :param to_date: Filter papers to this date (YYYYMMDD)
@@ -81,14 +84,18 @@ class MetadataFetcher:
         start_time = datetime.now()
 
         try:
-            # Step 1: fetch metadata from arXiv
-            papers = await self.arxiv_client.fetch_papers(
-                max_results=max_results,
-                from_date=from_date,
-                to_date=to_date,
-                sort_by="submittedDate",
-                sort_order="descending",
-            )
+            # Step 1: fetch metadata from arXiv — by explicit IDs when seeding,
+            # otherwise the newest papers in the configured category.
+            if arxiv_ids:
+                papers = await self.arxiv_client.fetch_papers_by_ids(arxiv_ids)
+            else:
+                papers = await self.arxiv_client.fetch_papers(
+                    max_results=max_results,
+                    from_date=from_date,
+                    to_date=to_date,
+                    sort_by="submittedDate",
+                    sort_order="descending",
+                )
             for paper in papers:
                 results["arxiv_ids"].append(paper.arxiv_id)
             results["papers_fetched"] = len(papers)

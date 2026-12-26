@@ -214,6 +214,52 @@ class ArxivClient:
             logger.error(f"Failed to fetch papers from arXiv: {e}")
             raise ArxivAPIException(f"Unexpected error fetching papers from arXiv: {e}")
 
+    async def fetch_papers_by_ids(self, arxiv_ids: list[str]) -> list[ArxivPaper]:
+        """Fetch specific papers by arXiv ID using the API's ``id_list`` parameter.
+
+        Used to seed the corpus with hand-picked landmark papers so the retriever
+        can answer foundational questions the daily cs.AI crawl never ingests.
+
+        :param arxiv_ids: arXiv IDs without version, e.g. ["1706.03762", "2106.09685"]
+        :returns: ArxivPaper objects for the IDs the API resolved
+        """
+        if not arxiv_ids:
+            return []
+
+        params = {
+            "id_list": ",".join(arxiv_ids),
+            "max_results": min(len(arxiv_ids), 2000),
+        }
+        safe = ":+[]*,"  # keep , for id_list plus the usual arXiv query chars
+        url = f"{self.base_url}?{urlencode(params, quote_via=quote, safe=safe)}"
+
+        try:
+            # arXiv asks for ~3s between requests; honour it like the other fetchers.
+            if self._last_request_time is not None:
+                time_since_last = time.time() - self._last_request_time
+                if time_since_last < self.rate_limit_delay:
+                    await asyncio.sleep(self.rate_limit_delay - time_since_last)
+            self._last_request_time = time.time()
+
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                response = await client.get(url)
+                response.raise_for_status()
+                xml_data = response.text
+
+            papers = self._parse_response(xml_data)
+            logger.info(f"id_list returned {len(papers)} of {len(arxiv_ids)} requested papers")
+            return papers
+
+        except httpx.TimeoutException as e:
+            logger.error(f"arXiv API timeout: {e}")
+            raise ArxivAPITimeoutError(f"arXiv API request timed out: {e}")
+        except httpx.HTTPStatusError as e:
+            logger.error(f"arXiv API HTTP error: {e}")
+            raise ArxivAPIException(f"arXiv API returned error {e.response.status_code}: {e}")
+        except Exception as e:
+            logger.error(f"Failed to fetch papers by id from arXiv: {e}")
+            raise ArxivAPIException(f"Unexpected error fetching papers by id from arXiv: {e}")
+
     def _parse_response(self, xml_data: str) -> list[ArxivPaper]:
 
         try:
